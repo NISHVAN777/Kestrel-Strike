@@ -65,7 +65,7 @@ float forestMask(vec2 xz, float h, float ny){
 float cityShadow(vec3 p){
   if(length(p.xz-CITY_C) > 2600.) return 1.;
   float s = 1.; float t = 10.;
-  for(int i=0;i<12;i++){ vec3 q = p+uSunDir*t; if(q.y>420.) break;
+  for(int i=0;i<12;i++){ vec3 q = p+uSunDir*t; if(q.y>355.||s<.02) break;
     float h = textureLod(uCityH, (q.xz-CITY_C)/4096.+.5, 0.).r;
     s = min(s, 1.-clamp((h-q.y)/14.,0.,1.)); t *= 1.42; }
   return s;

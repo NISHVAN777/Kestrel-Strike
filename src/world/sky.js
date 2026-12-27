@@ -40,10 +40,11 @@ export class Sky {
         vec3 q=normalize(vec3(d.x,max(d.y,.003),d.z)); vec3 c = uS.y>-.2?sky(q, uS):vec3(0); if(uM.w>0.) c+=sky(q,uM.xyz)*vec3(.030,.036,.047)*uM.w; // moonlit air
         if(d.y<0.) c = mix(c, c*vec3(.10,.15,.19), smoothstep(0.,-.12,d.y));  // dark ocean underneath
         c += vec3(.0016,.0026,.0055)*smoothstep(.08,-.05,uS.y);
+        c += vec3(.012,.021,.044)*(.55+.45*(1.-abs(q.y)))*smoothstep(.05,-.05,uS.y)*smoothstep(-.34,-.09,uS.y); // blue hour
         o=vec4(min(c,60.),1.); }`, { uS: { value: new THREE.Vector3() }, uM: { value: new THREE.Vector4() } });
     this.small = target(32, 16, { type: THREE.FloatType });
     this.copy = passMaterial(/* glsl */ `in vec2 vUv; out vec4 o; void main(){ o=textureLod(uSkyTex,vUv,4.); }`);
-    this.pmrem = new THREE.PMREMGenerator(renderer); this.hour = 15.8; this.sun = new THREE.Vector3(); this.amb = [0, 0, 0]; this.frame = 0;
+    this.pmrem = new THREE.PMREMGenerator(renderer); this.hour = 15.8; this.sun = new THREE.Vector3(); this.moon = new THREE.Vector4(); this.amb = [0, 0, 0]; this.frame = 0;
   }
   /** Jump to a preset, or start the running day. Everything is rebuilt at once. */
   set(preset) {
@@ -55,13 +56,15 @@ export class Sky {
     const k = this.frame++ % 36; if (k === 0) this.bake(); else if (k === 3) this.ambient(true); else if (k === 6) this.environment(); if (k === 0 || k === 3 || k === 6) this.renderer.setRenderTarget(null);
     const a = shared.uAmbSky.value, f = Math.min(1, dt * 2.5); a.x += (this.amb[0] - a.x) * f; a.y += (this.amb[1] - a.y) * f; a.z += (this.amb[2] - a.z) * f; this.bounce(); return t;
   }
-  bake() { const m = shared.uMoon.value, u = this.mat.uniforms; u.uS.value.copy(this.sun); u.uM.value.copy(m); pass(this.renderer, this.mat, this.rt); shared.uSkyTex.value = this.rt.texture; }
+  bake() { // moonlight reaches the air before the moon takes over as the key light
+    const u = this.mat.uniforms; u.uS.value.copy(this.sun); u.uM.value.copy(this.moon); pass(this.renderer, this.mat, this.rt); shared.uSkyTex.value = this.rt.texture; }
   environment() { this.env = this.pmrem.fromEquirectangular(this.rt.texture, this.env || null); }
   bounce() { shared.uAmbGround.value.copy(shared.uSunColor.value).multiplyScalar(0.05 * Math.max(0, shared.uSunDir.value.y) + 0.004).addScaledVector(shared.uAmbSky.value, 0.22); }
   /** Direction and colour of the light: the sun, or the moon once the sun has set. */
   light(t) {
     const e = t.elev * Math.PI / 180, a = t.azim * Math.PI / 180, s = this.sun.set(Math.sin(a) * Math.cos(e), Math.sin(e), Math.cos(a) * Math.cos(e)).normalize(); shared.uNight.value = t.night; shared.uCoverage.value = t.coverage;
-    if (t.elev < -4) { const me = (8 - t.elev * 0.75) * Math.PI / 180, ma = a + 2.5, k = smooth(-4, -11, t.elev); shared.uSunDir.value.set(Math.sin(ma) * Math.cos(me), Math.sin(me), Math.cos(ma) * Math.cos(me)).normalize(); shared.uMoon.value.set(...shared.uSunDir.value.toArray(), Math.max(k, 0.001)); shared.uSunColor.value.set(0.27, 0.33, 0.43).multiplyScalar(k); return; }
+    const me = (8 - Math.min(0, t.elev) * 0.75) * Math.PI / 180, ma = a + 2.5; this.moon.set(Math.sin(ma) * Math.cos(me), Math.sin(me), Math.cos(ma) * Math.cos(me), this.live || t.elev < -4 ? smooth(1, -7, t.elev) : 0);
+    if (t.elev < -4) { const k = smooth(-4, -9, t.elev); shared.uSunDir.value.copy(this.moon); shared.uMoon.value.set(this.moon.x, this.moon.y, this.moon.z, Math.max(k, 0.001)); shared.uSunColor.value.set(0.27, 0.33, 0.43).multiplyScalar(k); return; }
     shared.uSunDir.value.copy(s); shared.uMoon.value.w = 0;
     // Direct sunlight after atmospheric extinction (same constants as the shader).
     const RE = 6371e3, RA = 6471e3, od = [0, 0, 0], y0 = RE + 300, b = y0 * s.y, L = -b + Math.sqrt(b * b - y0 * y0 + RA * RA);

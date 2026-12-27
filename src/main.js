@@ -45,6 +45,7 @@ async function boot() {
   const daylight = (t) => { pipe.exposure.value = t.exposure; sun.color.setRGB(...shared.uSunColor.value.toArray()); };
   const setTime = (k) => { save.light = k; const t = sky.set(k); terrain.bakeLight(); daylight(t); scene.environment = sky.env.texture; clouds.reset = true; store(); };
   const setQuality = (k) => { save.quality = k; pipe.setQuality(k); foliage.set(pipe.q.foliage); store(); };
+  if (!save.cycle) { save.cycle = 1; delete save.light; } // older saves pinned one light: start them on the running day
   setTime(TIMES[save.light] ? save.light : 'cycle'); setQuality(QUALITY[save.quality] ? save.quality : 'medium');
 
   // ---------- menus ----------

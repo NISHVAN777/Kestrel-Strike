@@ -49,14 +49,14 @@ void main(){
   c+=col*vec3(1.,.60,.28)*uNight*.30*exp(-(vW.y-7.)/11.); // street light spilling onto the lower floors
   if(k==${K.METAL}||k==${K.WHITE}) c+=uSunColor*sh*ggx(N,V,uSunDir,rough,spec)*.5+skyColor(reflect(-V,N),4.)*spec*.5*ao;
   if(glass>0.){ vec3 R=reflect(-V,N); float F=.07+.9*pow(1.-max(dot(N,V),0.),5.); F=max(F,k==${K.GLASS}?.16+.14*hr:.06); vec3 env=skyColor(R,1.2);
-    float occ=smoothstep(-.12,.30,R.y+low*.45); float sky2=texture(uNoiseTex,vec2(atan(R.z,R.x)*1.9,.3)).r*.5+.12; occ*=smoothstep(sky2*(1.-low)-.12,sky2*(1.-low)+.02,R.y+.08); // neighbours' skyline mirrored in the panes
+    float occ=smoothstep(-.12,.30,R.y+low*.45); if(dist<1800.){ float sky2=texture(uNoiseTex,vec2(atan(R.z,R.x)*1.9,.3)).r*.5+.12; occ*=smoothstep(sky2*(1.-low)-.12,sky2*(1.-low)+.02,R.y+.08); } // neighbours' skyline mirrored in the panes
     env=mix(vec3(.10,.10,.11)*(uAmbSky*1.2+uSunColor*.10),env,occ); c+=env*F*glass*mix(.5,1.,low)+uSunColor*sh*ggx(N,V,uSunDir,rough+.03,.08)*glass; }
   o=vec4(c+emis,1.);
 }`;
 
 const TREE = {
   vert: /* glsl */ `in float aT; in vec4 iPos; out vec3 vW, vN; out vec4 vT;
-    void main(){ float H=iPos.w, r=hash12(iPos.xz*3.); float d=distance(iPos.xyz,uCam); vT=vec4(aT,r,position.y,1.); vW=vec3(0); vN=normal; gl_Position=vec4(2.,2.,2.,0.); if(d>3000.) return;
+    void main(){ float H=iPos.w, r=hash12(iPos.xz*3.); float d=distance(iPos.xyz,uCam); vT=vec4(aT,r,position.y,1.); vW=vec3(0); vN=normal; gl_Position=vec4(2.,2.,2.,0.); if(d>2300.) return;
       vec3 p=position*H; float a=r*6.28; mat2 R=mat2(cos(a),sin(a),-sin(a),cos(a)); p.xz=R*p.xz; vN.xz=R*vN.xz; if(aT>.5) p+=vN*(hash13(position*31.+r*9.)-.5)*H*.13; p.xz+=(sin(uTime*1.3+iPos.x*.3+position.y*2.)*.5+sin(uTime*2.9+iPos.z))*.010*p.y; vW=iPos.xyz+p; vT.w=cloudShadow(vW)*cityShadow(vW+vec3(0,2,0)); gl_Position=projectionMatrix*viewMatrix*vec4(vW,1.); }`,
   frag: /* glsl */ `in vec3 vW, vN; in vec4 vT; out vec4 o; void main(){ float d=distance(vW,uCam), n=texture(uNoiseTex,(vW.xz+vW.y*vec2(.7,-.6))/6.).r; if(vT.x>.5&&d<700.&&n<.41) discard; vec3 N=normalize(vN), V=normalize(uCam-vW);
     vec3 col=vT.x>.5?mix(vec3(.05,.085,.022),vec3(.115,.105,.028),vT.y)*(.5+n):vec3(.07,.05,.035); float sh=vT.w, nl=max(dot(N,uSunDir)*.75+.25,0.), ao=mix(.4,1.,vT.z);
@@ -105,13 +105,18 @@ export class City {
     const cm = new THREE.DataTexture(map, 64, 64, THREE.RedFormat); cm.needsUpdate = true; this.map = cm; this.blocks = map;
     const ht = this.ht = new THREE.DataTexture(this.heights, 512, 512, THREE.RedFormat, THREE.FloatType); ht.minFilter = ht.magFilter = THREE.LinearFilter; ht.needsUpdate = true; shared.uCityH.value = ht;
     this.mat = material({ vert: VERT, frag: FRAG });
-    for (const f of forms) this.instances(f, f.geo, f.list.map((b) => ({ p: [b.x, CITY.h, b.z], s: [b.sx, b.sy, [1, 0, -1, 0][b.r], [0, 1, 0, -1][b.r]], d: [b.seed, b.hue, 0, b.seed * 6.28] })));
+    for (const f of forms) { // full detail nearby, plain massing with the same facade far away
+      f.near = this.batch(f.geo, f.list.length); f.near.renderOrder = f.set === 'tower' ? 1 : 0; if (f.set !== 'tower') { f.far = this.batch(this.massing(f), f.list.length); f.far.renderOrder = 2; f.reach = f.set === 'house' ? 750 : 1300; }
+      for (const b of f.list) { b.row = new Float32Array([b.x, CITY.h, b.z, b.sx, b.sy, [1, 0, -1, 0][b.r], [0, 1, 0, -1][b.r], b.seed, b.hue, 0, b.seed * 6.28]); b.mid = CITY.h + b.h / 2; b.rad = Math.hypot(b.hw * 1.45, b.h * 0.62) + 4; }
+    }
     this.count = this.buildings.length;
   }
-  instances(f, geo, list) {
+  massing(f) {
+    const k = new Kit(), [w, d] = f.vol[0], house = f.set === 'house', wall = f.h * (house ? 0.68 : 0.86), r = rect(w, d); k.wall(r, 0, r, wall, K.WALL); if (house) k.gable(0, wall, 0, w, d, f.h - wall, 0.3); else k.wall(r, wall, scale(r, 0.8), f.h, ['corner', 'mansion', 'church'].includes(f.name) ? K.TILE : K.STONE).cap(scale(r, 0.8), f.h, K.ROOF); return k.geometry();
+  }
+  batch(geo, rows) {
     const g = new THREE.InstancedBufferGeometry(); for (const k of ['position', 'normal', 'aK']) g.setAttribute(k, geo.attributes[k]);
-    const put = (n, k, c) => { const a = new THREE.InstancedBufferAttribute(new Float32Array(list.length * c), c); list.forEach((b, i) => a.array.set(b[k], i * c)); g.setAttribute(n, a); return a; };
-    put('iPos', 'p', 3); put('iScl', 's', 4); f.dat = put('iDat', 'd', 4); f.dat.setUsage(THREE.DynamicDrawUsage); g.instanceCount = list.length; g.boundingSphere = new THREE.Sphere(new THREE.Vector3(CITY.x, 120, CITY.z), 2000); const m = new THREE.Mesh(g, this.mat); this.scene.add(m); return m;
+    const ib = new THREE.InstancedInterleavedBuffer(new Float32Array(rows * 11), 11).setUsage(THREE.DynamicDrawUsage); [['iPos', 3, 0], ['iScl', 4, 3], ['iDat', 4, 7]].forEach(([n, c, o]) => g.setAttribute(n, new THREE.InterleavedBufferAttribute(ib, c, o))); g.userData.ib = ib; g.instanceCount = 0; g.boundingSphere = new THREE.Sphere(new THREE.Vector3(CITY.x, 120, CITY.z), 2000); const m = new THREE.Mesh(g, this.mat); this.scene.add(m); return m;
   }
 
   plantTrees() {
@@ -123,8 +128,19 @@ export class City {
     for (let i = 0; i < out.length; i += 4) { const k = Math.floor((out[i] - CITY.x) / 640) + ',' + Math.floor((out[i + 2] - CITY.z) / 640); if (!cells.has(k)) cells.set(k, []); cells.get(k).push(...out.slice(i, i + 4)); } // tiles, so trees behind the camera cost nothing
     for (const [k, l] of cells) { const [a, b] = k.split(',').map(Number), g = new THREE.InstancedBufferGeometry(); g.setIndex(t.index); for (const n of ['position', 'normal', 'aT']) g.setAttribute(n, t.attributes[n]); g.setAttribute('iPos', new THREE.InstancedBufferAttribute(new Float32Array(l), 4)); g.instanceCount = l.length / 4; g.boundingSphere = new THREE.Sphere(new THREE.Vector3(CITY.x + (a + 0.5) * 640, 14, CITY.z + (b + 0.5) * 640), 465); const m = new THREE.Mesh(g, mat); m.userData.c = g.boundingSphere.center; this.tiles.push(m); this.scene.add(m); }
   }
-  /** Skip tree tiles that are too far away to see. */
-  cull(cam) { for (const m of this.tiles) m.visible = m.userData.c.distanceToSquared(cam) < 1.1e7; }
+  /** Hand the GPU only the buildings in view, and tree tiles close enough to see. */
+  cull(cam) {
+    for (const m of this.tiles) m.visible = m.userData.c.distanceToSquared(cam) < 7e6; if (this.turn = !this.turn) return; // every second frame, with a margin for fast turns
+    const e = shared.uViewProj.value.elements, P = this.planes ||= new Float32Array(20); for (let i = 0; i < 5; i++) { const a = i >> 1, s = i & 1 ? -1 : 1, x = e[3] + s * e[a], y = e[7] + s * e[4 + a], z = e[11] + s * e[8 + a], w = e[15] + s * e[12 + a], l = Math.hypot(x, y, z) || 1; P[i * 4] = x / l; P[i * 4 + 1] = y / l; P[i * 4 + 2] = z / l; P[i * 4 + 3] = w / l; } // left, right, bottom, top, near
+    for (const f of this.forms) {
+      const n = [0, 0], A = f.near.geometry.userData.ib, B = f.far?.geometry.userData.ib, R2 = f.far ? f.reach * f.reach : 1e12;
+      next: for (const b of f.list) {
+        const dx = b.x - cam.x, dy = b.mid - cam.y, dz = b.z - cam.z, pad = -b.rad - 0.07 * (Math.abs(dx) + Math.abs(dz)); for (let i = 0; i < 20; i += 4) if (P[i] * b.x + P[i + 1] * b.mid + P[i + 2] * b.z + P[i + 3] < pad) continue next;
+        if (b.fall > b.h + 6) continue; const far = !b.open && dx * dx + dy * dy + dz * dz > R2 ? 1 : 0, r = b.row; r[9] = b.fall; (far ? B : A).array.set(r, n[far]++ * 11);
+      }
+      for (const [m, c] of [[f.near, n[0]], [f.far, n[1]]]) { if (!m) continue; m.visible = c > 0; m.geometry.instanceCount = c; if (c) { const a = m.geometry.userData.ib; a.clearUpdateRanges(); a.addUpdateRange(0, c * 11); a.needsUpdate = true; } }
+    }
+  }
 
   collider(x, z, hw, hd, y0, y1) {
     const c = [x - hw, x + hw, z - hd, z + hd, y0, y1];
@@ -146,18 +162,18 @@ export class City {
   strike(b, power) { if (b.hp <= 0) return false; b.hp -= power; if (b.hp > 0) return false; b.v = 0; b.t = 0; this.falling.push(b); return true; }
   update(dt, fx) {
     this.falling = this.falling.filter((b) => {
-      b.t += dt; if (b.t > 0.7) b.v = Math.min(75, b.v + (7 + b.h * 0.03) * dt); b.fall += b.v * dt + 1e-4; const a = b.f.dat; a.array[b.i * 4 + 2] = b.fall; a.needsUpdate = true; fx(b, dt);
+      b.t += dt; if (b.t > 0.7) b.v = Math.min(75, b.v + (7 + b.h * 0.03) * dt); b.fall += b.v * dt + 1e-4; fx(b, dt);
       if (!b.open) { b.open = true; this.raster(b, false); this.ht.needsUpdate = true; for (const l of this.grid.values()) for (const c of l) if (c.b === b) c.off = true; }
-      if (b.fall < b.h + 6) return true; const i = this.rubbleN++ % 60, m = this.rubble, k = b.hw / 20; m.a.array.set([b.x, CITY.h, b.z], i * 3); m.s.array.set([k, 0.55 + Math.min(1, b.h / 160), Math.cos(b.seed * 6), Math.sin(b.seed * 6)], i * 4); m.d.array.set([b.seed, b.hue, 0, 0], i * 4); m.a.needsUpdate = m.s.needsUpdate = m.d.needsUpdate = true; m.g.instanceCount = Math.min(60, this.rubbleN); return false;
+      if (b.fall < b.h + 6) return true; const i = this.rubbleN++ % 60, m = this.rubble, k = b.hw / 20; m.ib.array.set([b.x, CITY.h, b.z, k, 0.55 + Math.min(1, b.h / 160), Math.cos(b.seed * 6), Math.sin(b.seed * 6), b.seed, b.hue, 0, 0], i * 11); m.ib.needsUpdate = true; m.g.instanceCount = Math.min(60, this.rubbleN); return false;
     });
   }
   reset() {
-    const orig = { tower: 3, block: 1.6, house: 0.8 }; let any = false; for (const b of this.buildings) { b.hp = orig[b.f.set]; if (b.open) { any = true; b.open = false; b.fall = 0; b.f.dat.array[b.i * 4 + 2] = 0; b.f.dat.needsUpdate = true; } }
+    const orig = { tower: 3, block: 1.6, house: 0.8 }; let any = false; for (const b of this.buildings) { b.hp = orig[b.f.set]; if (b.open) { any = true; b.open = false; b.fall = 0; } }
     this.falling = []; if (any) { this.heights.fill(0); this.buildings.forEach((b) => this.raster(b, true)); this.ht.needsUpdate = true; for (const l of this.grid.values()) for (const c of l) c.off = false; } this.hitI = 0; shared.uHitN.value = 0; this.rubbleN = 0; this.rubble.g.instanceCount = 0; this.life?.reset();
   }
   buildRubble() {
     const k = new Kit(), R = rng(5); for (let i = 0; i < 70; i++) { const r = 19 * Math.sqrt(R()), a = R() * 6.28, y = Math.max(0, (1 - r / 19) * 9 * R()), s = 1.2 + R() * 4, x = Math.cos(a) * r, z = Math.sin(a) * r, m = [K.STONE, K.BLANK, K.METAL, K.ROOF][R() * 4 | 0]; k.bar([x - s, y, z - s * R()], [x + s * R(), y + s * R() * 1.4, z + s * R()], 0.5 + R() * 1.8, m); } k.wall(ring(38, 36, 14), -0.5, scale(ring(38, 36, 14), 0.35), 5, K.ROOF).cap(scale(ring(38, 36, 14), 0.35), 5, K.ROOF);
-    const f = {}, m = this.instances(f, k.geometry(), Array.from({ length: 60 }, () => ({ p: [0, 0, 0], s: [1, 1, 1, 0], d: [0, 0, 0, 0] }))), g = m.geometry; g.instanceCount = 0; this.rubble = { g, a: g.attributes.iPos, s: g.attributes.iScl, d: g.attributes.iDat }; this.rubbleN = 0;
+    const m = this.batch(k.geometry(), 60), g = m.geometry; g.instanceCount = 0; this.rubble = { g, ib: g.userData.ib }; this.rubbleN = 0;
   }
 
   deck(x) { return 9 + 49 * Math.min(1, Math.min(x - 1680, 3640 - x) / 420); }

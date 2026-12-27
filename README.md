@@ -23,7 +23,10 @@ Add `#debug` to the URL of a build to expose `window.__game` for testing.
 | Ridged fractal terrain | `src/world/terrain.js` |
 | Procedural foliage | `src/world/foliage.js` |
 | Particle simulation (GPU) | `src/fx/particles.js` |
-| Procedural city | `src/world/city.js` |
+| Procedural city | `src/world/city.js`, building shapes in `src/world/forms.js` and `src/world/kit.js` |
+| Ships, traffic, gulls | `src/world/life.js` |
+| Day and night | `src/world/sky.js` |
+| Wreckage and debris | `src/fx/debris.js` |
 | Ocean spectrum (JONSWAP + FFT), screen-space reflections | `src/world/ocean.js` |
 | Ray-marched vapor and afterburner | `src/fx/vapor.js` |
 | Volumetric clouds | `src/world/clouds.js` |
@@ -36,4 +39,4 @@ Add `#debug` to the URL of a build to expose `window.__game` for testing.
 ## Branches
 
 `main` holds releases, `develop` integrates, and each area was built on its own branch:
-`feature/world`, `feature/rendering`, `feature/aircraft`, `feature/gameplay`, `feature/sea-dive`.
+`feature/world`, `feature/rendering`, `feature/aircraft`, `feature/gameplay`, `feature/sea-dive`, `feature/living-world`.

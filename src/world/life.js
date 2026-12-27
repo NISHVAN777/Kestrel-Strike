@@ -74,7 +74,7 @@ export class Life {
     }
   }
   reset() { for (const s of this.ships) { [s.x, s.z, s.a] = s.home; s.hp = s.max; s.sink = 0; s.turn = 0; s.v = s.speed; s.u.uSoot.value = 0; s.mesh.visible = true; } this.update(0); }
-  blocked(s, a, d) { const x = s.x + Math.cos(a) * d, z = s.z + Math.sin(a) * d; return this.terrain.height(x, z) > (s.small ? -7 : -16) || Math.max(Math.abs(x), Math.abs(z)) > 9000 || (Math.abs(z + 500) < 160 && x > 1500 && x < 3800) || this.ships.some((o) => o !== s && o.sink < 40 && Math.hypot(o.x - x, o.z - z) < (o.L + s.L) * 0.75); }
+  blocked(s, a, d) { const x = s.x + Math.cos(a) * d, z = s.z + Math.sin(a) * d; return this.terrain.height(x, z) > (s.small ? -9 : -16) || Math.hypot(x - CITY.x, z - CITY.z) < 1930 + s.L * 0.6 || Math.max(Math.abs(x), Math.abs(z)) > 9000 || (Math.abs(z + 500) < 160 && x > 1500 && x < 3800) || this.ships.some((o) => o !== s && o.sink < 40 && Math.hypot(o.x - x, o.z - z) < (o.L + s.L) * 0.75); }
   update(dt) {
     const t = shared.uTime.value; this.ships.forEach((s, i) => {
       if (s.sink > 60) { s.mesh.visible = false; shared.uShips.value[i].w = 0; return; }
