@@ -61,7 +61,7 @@ vec3 cityGround(vec2 p, float dist, vec3 base, out float emis){
   float sgn = e.x<e.y ? sign(f.x) : sign(f.y); float ln = floor(along/3.);
   float sp = along + sgn*uTime*14. + hash12(id*7.+(e.x<e.y?3.:9.))*200.; float slot=floor(sp/14.);
   float car = step(.62,hash12(vec2(slot, (e.x<e.y?id.x:id.y+91.)*3.+sgn)))*smoothstep(2.4,.6,abs(fract(sp/14.)*14.-7.))*smoothstep(1.4,.4,abs(across-R*.5));
-  emis = road*car*2.5*(.25+uNight) + uNight*lamp*.9;
+  emis = road*car*1.6*(.25+uNight) + uNight*lamp*.42;
   return mix(base, col, smoothstep(1850.,1800.,length(c)));
 }
 void main(){

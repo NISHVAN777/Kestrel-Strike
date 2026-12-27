@@ -19,8 +19,8 @@ vec3 sky(vec3 d, vec3 s){
 
 export const TIMES = {
   golden: { name: 'Golden hour', elev: 13, azim: 248, exposure: 0.74, coverage: 0.6, night: 0.35 },
-  noon: { name: 'High noon', elev: 48, azim: 235, exposure: 0.42, coverage: 0.56, night: 0 },
-  dusk: { name: 'Blue dusk', elev: 1.2, azim: 222, exposure: 2.4, coverage: 0.5, night: 1 },
+  noon: { name: 'High noon', elev: 48, azim: 235, exposure: 0.5, coverage: 0.58, night: 0 },
+  dusk: { name: 'Dusk', elev: 0.4, azim: 236, exposure: 1.75, coverage: 0.5, night: 1 },
 };
 
 export class Sky {

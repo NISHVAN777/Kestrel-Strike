@@ -20,9 +20,9 @@ void main(){
     // a coarser rhythm of bays and spandrels keeps facades readable from far away
     vec2 Q=q/vec2(st<.5?5.:6.,st<.5?6.:8.), Fw=fwidth(Q), F2=fract(Q); float ab=clamp(1.5-max(Fw.x,Fw.y)*2.,0.,1.); vec2 pier=smoothstep(vec2(.10,.07)+Fw,vec2(.10,.07)-Fw*.2,F2); float rib=max(pier.x,pier.y*(st<.5?.4:1.))*ab; win*=1.-rib*.9;
     float pan=hash12(floor(Q)+floor(seed*911.)); vec3 frame = st<.5 ? wall*(.85+.25*texture(uNoiseTex,vec2(u,vL.y)/31.).r) : mix(vec3(.16,.17,.185),vec3(.45,.45,.46),hg);
-    float r=hash12(id+floor(seed*4096.)); float litP=mix(.02,.46,uNight)*(.5+hr); float lit=mix(litP*.5, step(1.-litP,r)*(.35+.65*hash12(id*3.1+9.)), aa);
+    float r=hash12(id+floor(seed*4096.)); float litP=mix(.02,.46,uNight)*(.5+hr); float lit=mix(step(1.-litP*1.2,pan)*.38*ab+litP*.12, step(1.-litP,r)*(.35+.65*hash12(id*3.1+9.)), aa);
     col=mix(frame,tint*mix(.2,.55,pan),win)*mix(1.,.75+.5*pan,ab*.6); glass=win; rough=mix(.75,.12+.05*r,win);
-    emis=mix(vec3(1.,.66,.34),vec3(.72,.85,1.),step(.72,fract(r*7.3)))*lit*win*(.12+.95*uNight);
+    emis=mix(vec3(1.,.66,.34),vec3(.72,.85,1.),step(.72,fract(r*7.3)))*lit*win*(.10+.62*uNight);
     if(vL.y+vS.y*.5<5. && st>.4 && vW.y<14.) emis+=vec3(1.,.72,.42)*.5*uNight*win;
     N=normalize(N+vec3(r-.5,hash12(id+77.)-.5,hash12(id+31.)-.5)*.022*win*aa);
   }

@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { clamp, smooth } from '../core/gfx.js';
 import { MAX_MSL } from './game.js';
 
-const INK = '#f3eee2', HOT = '#ff5a26', FOE = '#ff4038', PAL = '#8fe3d0', DIM = 'rgba(243,238,226,.72)';
+const INK = '#f3eee2', HOT = '#ff5a26', FOE = '#ff5449', PAL = '#8fe3d0', DIM = 'rgba(243,238,226,.72)';
 const v = new THREE.Vector3(), w = new THREE.Vector3();
 
 /** Flight symbology on a 2D canvas over the 3D view. */
@@ -15,7 +15,7 @@ export class HUD {
 
   draw(G, cam) {
     const g = this.g; if (this.c.width !== Math.floor(innerWidth * this.d)) this.resize(); g.setTransform(this.d, 0, 0, this.d, 0, 0); g.clearRect(0, 0, this.w, this.h); if (!this.on || G.mode === 'menu') return;
-    this.cam = cam; const p = G.player, W = this.w, H = this.h, k = clamp(H / 900, 0.72, 1.25); g.shadowColor = 'rgba(0,0,0,.8)'; g.shadowBlur = 4; g.lineCap = 'butt'; g.textBaseline = 'middle';
+    this.cam = cam; const p = G.player, W = this.w, H = this.h, k = clamp(H / 900, 0.72, 1.25); g.shadowColor = 'rgba(0,0,0,.8)'; g.shadowBlur = 0; g.shadowOffsetX = g.shadowOffsetY = 1.2; g.lineCap = 'butt'; g.textBaseline = 'middle';
     if (!p.dead) { this.boresight(G, p, k); this.tapes(G, p, W, H, k); this.targets(G, p, W, H, k); this.stores(G, p, W, H, k); this.warnings(G, W, H, k); }
     this.radar(G, p, W, H, k); this.mission(G, W, H, k);
   }

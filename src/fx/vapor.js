@@ -41,6 +41,6 @@ export function plumeVolume(engines, hue = 0) {
       for(int i=0;i<N;i++){ if(s>t.y) break; vec3 p=vC+rd*s; float z=p.z-uE.z; float r=length(vec2(abs(p.x)-abs(uE.x),p.y-uE.y)); s+=dt; if(z<-.4||z>L) continue; float k=clamp(z/L,0.,1.);
         float n=textureLod(uDetail3D,vec3(p.xy*.35,p.z*.16-uTime*5.),0.).r; float R=.56*(1.-.55*k)*(.85+.3*n); float core=exp(-r*r/(R*R*.42)); float dia=pow(.5+.5*cos(z*4.3+.5),4.)*exp(-r*r/.035)*exp(-z*.33);
         float f=(1.-k)*(1.-k); c+=dt*(mix(hot,vec3(1.7,.62,.22),smoothstep(.05,.75,k))*core*f*(.35+uAB*2.6)+dia*vec3(2.4,2.,2.6)*uAB*5.); }
-      o=vec4(c*(.18+.82*max(uAB,uThr*.12))*2.6,0.); }`, u, THREE.OneFactor);
-  mesh.renderOrder = 6; return { mesh, set(ab, thr) { u.uAB.value = ab; u.uThr.value = thr; mesh.visible = ab > 0.02 || thr > 0.3; } };
+      o=vec4(c*smoothstep(0.,.5,uAB)*2.6,0.); }`, u, THREE.OneFactor);
+  mesh.renderOrder = 6; return { mesh, set(ab, thr) { u.uAB.value = ab; u.uThr.value = thr; mesh.visible = ab > 0.02; } };
 }
