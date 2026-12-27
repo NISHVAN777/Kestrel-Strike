@@ -46,9 +46,9 @@ async function boot() {
 
   // ---------- menus ----------
   let paused = false, ended = false; const show = (id) => { document.querySelectorAll('.panel').forEach((p) => { p.hidden = p.id !== id; }); document.body.classList.toggle('playing', !id); input.capture = !id; };
-  const play = (mode) => { audio.start(); audio.mute(!!save.mute); game.begin(mode); paused = ended = false; show(null); input.end(); input.lock(); $('#hint').hidden = false; clearTimeout(play.t); play.t = setTimeout(() => { $('#hint').hidden = true; }, 11000); };
+  const play = (mode) => { audio.start(); audio.mute(!!save.mute); game.begin(mode); paused = ended = false; show(null); input.end(); input.seen = false; input.lock(); $('#hint').hidden = false; clearTimeout(play.t); play.t = setTimeout(() => { $('#hint').hidden = true; }, 11000); };
   const pause = () => { if (game.mode === 'menu' || ended || paused) return; paused = true; input.unlock(); show('pause'); audio.ctx?.suspend(); $('#resume').focus(); };
-  const resume = () => { paused = false; show(null); audio.ctx?.resume(); input.end(); input.lock(); };
+  const resume = () => { paused = false; show(null); audio.ctx?.resume(); input.end(); input.seen = false; input.lock(); };
   const menu = () => { input.unlock(); paused = ended = false; game.toMenu(); audio.ctx?.resume(); show('menu'); };
   input.onUnlock = pause; document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });
   const act = { mission: () => play('mission'), endless: () => play('endless'), free: () => play('free'), resume, menu, restart: () => play(game.mode), controls: () => { $('#controls').hidden = !$('#controls').hidden; }, continue: () => play('endless') };
@@ -81,7 +81,7 @@ async function boot() {
   };
   const loop = (now) => { requestAnimationFrame(loop); const raw = (now - last) / 1000; last = now; const dt = Math.min(raw, 0.05); if (raw < 0.5) { fps += (1 / Math.max(raw, 0.001) - fps) * 0.05; pipe.adapt(raw); } if (!window.__hold) step(dt); };
   await tick('Compiling shaders', 0.9); step(0.016); step(0.016); await tick('Ready', 1);
-  window.__game = { game, pipe, camera, shared, step, input, terrain, clouds, ocean, setTime, setQuality, play, show, fps: () => fps, THREE };
+  if (import.meta.env.DEV || location.hash === '#debug') window.__game = { game, pipe, camera, shared, step, input, terrain, clouds, ocean, setTime, setQuality, play, show, fps: () => fps, THREE };
   $('#loading').classList.add('done'); setTimeout(() => $('#loading').remove(), 900); show('menu'); last = performance.now(); requestAnimationFrame(loop);
 }
 boot().catch((e) => { console.error(e); $('#load-text').textContent = e.message; $('#loading').classList.add('failed'); });

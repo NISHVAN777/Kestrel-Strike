@@ -34,7 +34,7 @@ nav .go { color: var(--hot); }
 #end-stats dd { font-weight: 700; font-variant-numeric: tabular-nums; }
 
 #comms { position: fixed; left: 50%; bottom: 5.5vh; transform: translateX(-50%); width: min(620px, 58vw); display: flex; flex-direction: column; gap: 12px; pointer-events: none; }
-body:not(.playing) #comms, body:not(.playing) #hint { display: none; }
+body:not(.playing) #comms, body:not(.playing) #hint, body:not(.playing) #hud { display: none; }
 #radio { padding: 10px 16px; background: rgba(12, 16, 19, .62); border-left: 3px solid var(--ink); font-size: 14px; }
 #radio b { display: block; font: 700 17px/1.2 var(--disp); letter-spacing: .04em; }
 #radio[data-who="JUNO"] { border-color: #8fe3d0; } #radio[data-who="SERAPH"] { border-color: #ff4038; } #radio[data-who="KESTREL"] { border-color: var(--hot); }

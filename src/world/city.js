@@ -77,7 +77,7 @@ export class City {
       }
     }
     const cm = new THREE.DataTexture(map, 64, 64, THREE.RedFormat); cm.needsUpdate = true; this.map = cm;
-    const ht = new THREE.DataTexture(H, 512, 512, THREE.RedFormat, THREE.FloatType); ht.minFilter = ht.magFilter = THREE.LinearFilter; ht.needsUpdate = true; shared.uCityH.value = ht;
+    const ht = new THREE.DataTexture(H, 512, 512, THREE.RedFormat, THREE.FloatType); ht.minFilter = ht.magFilter = THREE.LinearFilter; ht.needsUpdate = true; this.heights = H; shared.uCityH.value = ht;
     const mat = material({ vert: VERT, frag: FACADE });
     const inst = (geo, list) => {
       const g = new THREE.InstancedBufferGeometry(); g.index = geo.index; g.setAttribute('position', geo.attributes.position); g.setAttribute('normal', geo.attributes.normal);
@@ -93,6 +93,8 @@ export class City {
     const c = [x - hw, x + hw, z - hd, z + hd, y0, y1];
     for (let j = Math.floor((z - hd) / 128); j <= Math.floor((z + hd) / 128); j++) for (let i = Math.floor((x - hw) / 128); i <= Math.floor((x + hw) / 128); i++) { const k = i * 4096 + j; if (!this.grid.has(k)) this.grid.set(k, []); this.grid.get(k).push(c); }
   }
+  /** Rooftop (or street) height at a world position. */
+  roof(x, z) { const i = ((x - CITY.x) / 4096 + 0.5) * 512 | 0, j = ((z - CITY.z) / 4096 + 0.5) * 512 | 0; return Math.max(CITY.h, this.heights[j * 512 + i] || 0); }
   hit(p, r = 0) {
     const l = this.grid.get(Math.floor(p.x / 128) * 4096 + Math.floor(p.z / 128)); if (!l) return false;
     return l.some((c) => p.x > c[0] - r && p.x < c[1] + r && p.z > c[2] - r && p.z < c[3] + r && p.y > c[4] - r && p.y < c[5] + r);

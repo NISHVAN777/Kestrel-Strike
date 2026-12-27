@@ -21,7 +21,7 @@ export class Game {
   reset() {
     this.crafts.forEach((c) => this.stow(c)); this.crafts = [this.player]; this.bullets.length = 0; this.missiles.forEach((m) => this.scene.remove(m.mesh)); this.missiles.length = 0; this.player.reset();
     Object.assign(this, { heat: 0, over: false, msl: MAX_MSL, reload: 0, flares: 24, lockT: 0, target: null, gunT: 0, score: 0, kills: 0, city: 100, wave: 0, node: null, choice: null, queue: [], waveOn: false, delay: 0, state: 'fly', hurt: 0, hitT: 0, killT: 0, endT: 0, result: null, trackers: 0, bounds: 0, lines: [], wing: null, supersonic: false, shots: 0, hits: 0 });
-    this.radio.length = 0; this.player.model.stores.forEach((s) => { s.visible = true; });
+    this.later = []; this.fires = []; this.radio.length = 0; this.player.model.stores.forEach((s) => { s.visible = true; });
   }
   toMenu() { this.mode = 'menu'; this.reset(); this.player.speed = 230; this.player.place(V(-1500, 330, 3100), V(0.42, 0.03, -1).normalize()); this.wp = 0; }
   begin(mode) {
@@ -43,7 +43,7 @@ export class Game {
     const a0 = rand(-0.5, 0.5);
     for (const [type, n] of list) for (let i = 0; i < n; i++) {
       const c = this.get(type); let p, d;
-      if (type === 'bomber') { p = V(-2600 + i * 420 + rand(-60, 60), 1250 + i * 110, -8800 - i * 330); d = t1.copy(DOWNTOWN).setY(900).sub(p).normalize().clone(); c.speed = 178; }
+      if (type === 'bomber') { p = V(-9000 - i * 420, 0, -1500 + (i % 2 ? 1 : -1) * i * 130); p.y = Math.max(980 + i * 90, this.terrain.height(p.x, p.z) + 500); d = t1.copy(DOWNTOWN).setY(900).sub(p).normalize().clone(); c.speed = 178; }
       else { const a = a0 + (i - n / 2) * 0.12, R = 6200; p = V(this.player.p.x * 0.4 + Math.sin(a) * R, 0, clamp(this.player.p.z - Math.cos(a) * R, -13000, 13000)); p.y = Math.max(this.terrain.height(p.x, p.z) + 700, 1700 + i * 120); d = t1.copy(this.player.p).sub(p).normalize().clone(); }
       c.place(p, d); this.crafts.push(c);
     }
@@ -52,7 +52,7 @@ export class Game {
 
   // ---------- per-frame ----------
   update(dt, input) {
-    this.time += dt; const p = this.player; this.titleT -= dt; this.hurt = Math.max(0, this.hurt - dt * 1.4); this.hitT -= dt; this.killT -= dt; this.shake = Math.max(0, this.shake - dt * 1.6);
+    this.time += dt; if (this.later.length) { const due = this.later.filter((e) => e[0] <= this.time); this.later = this.later.filter((e) => e[0] > this.time); due.forEach((e) => e[1]()); } const p = this.player; this.titleT -= dt; this.hurt = Math.max(0, this.hurt - dt * 1.4); this.hitT -= dt; this.killT -= dt; this.shake = Math.max(0, this.shake - dt * 1.6);
     this.radioT = (this.radioT || 0) - dt; if (this.radioT <= 0) { this.radio.shift(); if (this.queue.length) { const m = this.queue.shift(); this.radio[0] = m; this.radioT = 1.8 + m.text.length * 0.052; this.audio.radio(); } }
     if (this.mode === 'menu') this.autopilot(dt); else { this.fly(dt, input); this.weapons(dt, input); this.director(dt, input); }
     for (const c of this.crafts) if (c !== p) this.think(c, dt);
@@ -137,7 +137,7 @@ export class Game {
     const incoming = this.missiles.filter((m) => m.target === this.player).length; if (A.msl <= 0 && off < 0.3 && dist > 900 && dist < 3400 && (c.team === 0 || incoming < 2)) { A.msl = c.type === 'ace' ? rand(8, 13) : rand(15, 28); this.launch(c, foe); }
   }
   pick(c) { let b = null, s = 1e9; for (const o of this.crafts) { if (o.team === c.team || o.dead) continue; const d = o.p.distanceTo(c.p) * (o.type === 'wing' ? 1.25 : 1) * (c.team === 0 && o === this.target ? 1.6 : 1); if (d < s) { s = d; b = o; } } return c.type === 'bomber' && s > 2500 ? null : b; }
-  bomb(c) { for (let i = 0; i < 7; i++) setTimeout(() => { if (this.mode === 'menu') return; const q = V(DOWNTOWN.x + rand(-330, 330), rand(40, 150), DOWNTOWN.z + rand(-420, 260)); this.particles.explosion(q, null, 1.9); this.audio.boom(q.distanceTo(this.player.p)); this.fires.push({ p: q, t: 60 }); }, 900 + i * 260); this.city = Math.max(0, this.city - 20); this.say('OVERWATCH', `Bombs on downtown. City integrity ${this.city} percent.`); if (this.city <= 0) this.finish(false, 'The city has fallen', 'Too many bombers got through to the waterfront.'); }
+  bomb(c) { for (let i = 0; i < 7; i++) this.later.push([this.time + 0.9 + i * 0.26, () => { const q = V(DOWNTOWN.x + rand(-330, 330), 0, DOWNTOWN.z + rand(-420, 260)); q.y = this.cityObj.roof(q.x, q.z) + 6; this.particles.explosion(q, null, 1.9); this.audio.boom(q.distanceTo(this.player.p)); this.fires.push({ p: q, t: 60 }); }]); this.city = Math.max(0, this.city - 20); this.say('OVERWATCH', `Bombs on downtown. City integrity ${this.city} percent.`); if (this.city <= 0) this.finish(false, 'The city has fallen', 'Too many bombers got through to the waterfront.'); }
 
   // ---------- projectiles and damage ----------
   projectiles(dt) {
@@ -170,7 +170,7 @@ export class Game {
       if (c.dead && !c.dying) continue; const h = this.terrain.height(c.p.x, c.p.z), sea = h < 0; if (c.p.y < Math.max(h, 0) + 2.5 || (c.p.y < 430 && this.cityObj.hit(c.p, 2.5))) { if (this.mode === 'menu') { c.p.y = Math.max(h, 0) + 60; continue; } if (sea && c.p.y < 4) this.particles.splash(c.p, 140, 2); if (c === this.player) this.die(); else { if (!c.dead) c.dead = true; this.blow(c); } }
     }
     const p = this.player; if (!p.dead && p.p.y < 26 && this.terrain.height(p.p.x, p.p.z) < 0) for (let i = 0; i < 3; i++) this.particles.emit(P.SPLASH, p.p.x + rand(-4, 4) - p.fwd.x * 12, 0.8, p.p.z + rand(-4, 4) - p.fwd.z * 12, rand(-9, 9), rand(6, 17), rand(-9, 9), 1.3, 1.5, 8); // spray in the wake
-    this.fires = (this.fires || []).filter((f) => (f.t -= 1 / 60) > 0); for (const f of this.fires) if (Math.random() < 0.3) this.particles.emit(P.SMOKE, f.p.x + rand(-9, 9), f.p.y, f.p.z + rand(-9, 9), rand(-3, 3), rand(9, 18), rand(-3, 3), 8, 9, 46);
+    this.fires = this.fires.filter((f) => (f.t -= 1 / 60) > 0); for (const f of this.fires) if (Math.random() < 0.3) this.particles.emit(P.SMOKE, f.p.x + rand(-9, 9), f.p.y, f.p.z + rand(-9, 9), rand(2, 9), rand(28, 48), rand(-3, 3), 9, 9, 52);
   }
   damageFx(dt) {
     this.smokeT = (this.smokeT || 0) + dt; if (this.smokeT < 0.016) return; this.smokeT = 0;

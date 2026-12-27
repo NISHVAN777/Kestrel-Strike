@@ -4,7 +4,7 @@ export const STORY = {
   start: {
     title: 'First contact', lines: [[OW, 'Kestrel One, Overwatch. Three Vanta fighters inbound from the north ridge. The bay is yours to hold.'], [JU, 'Juno is five minutes out. Try to leave me something.']],
     spawn: [['bandit', 3]],
-    then: { who: OW, ask: 'The formation just split. Bombers going low through the valley, escorts staying high. Your call, Kestrel.', options: [['Take the bombers', 'bombers'], ['Take the escorts', 'escorts']] },
+    then: { who: OW, ask: 'The formation just split. Bombers going low up the west coast, escorts staying high. Your call, Kestrel.', options: [['Take the bombers', 'bombers'], ['Take the escorts', 'escorts']] },
   },
   bombers: {
     title: 'Stop the bombers', lines: [[OW, 'Copy, bombers. If they reach downtown they will release. Stop them short.'], [JU, 'I will keep the escorts busy as long as I can.']],
@@ -21,7 +21,7 @@ export const STORY = {
     then: { who: SE, ask: 'So you are the one they talk about. I am Seraph. Send your friend away and face me alone.', options: [['Juno, stay clear. This one is mine', 'duel'], ['Juno, stay on my wing', 'together']] },
   },
   press: {
-    title: 'Press the attack', lines: [[JU, 'Understood. Good luck out there.'], [OW, 'Second bomber cell crossing the ridge with escort.']], spawn: [['bomber', 2], ['bandit', 3]],
+    title: 'Press the attack', lines: [[JU, 'Understood. Good luck out there.'], [OW, 'Second bomber cell coming up the west coast with escort.']], spawn: [['bomber', 2], ['bandit', 3]],
     then: { who: SE, ask: 'Alone already? You sent your wingman home. I am Seraph. Come up and find me.', options: [['I see you, Seraph', 'duel'], ['Overwatch, I need support', 'support']] },
   },
   support: { title: 'Seraph', lines: [[OW, 'Shore batteries re-armed your rails and patched you up. Seraph has brought friends.']], heal: true, spawn: [['ace', 1], ['bandit', 3]], next: 'end' },
