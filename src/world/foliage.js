@@ -35,7 +35,7 @@ function layer({ rings, seg, n, spacing, inner, seed }) {
           if(con>.5){ rad=(1.-t)*(.72+.42*fract(t*${rings / 2}.+.02))*jag; y=mix(.12,1.,t); nrm=normalize(vec3(p.x,.45,p.z)); }
           else { rad=sqrt(max(0.,1.-pow(2.*t-.86,2.)*.98))*step(t,.995)*step(.005,t)*jag; y=mix(.26,1.,t); nrm=normalize(vec3(p.x*rad,(t-.45)*1.8,p.z*rad)); }
           q=vec3(p.x*rad*W,y*H,p.z*rad*W); vT.x=1.; }
-        q.xz += sin(uTime*1.6+cell.x*.7+cell.y)*.012*q.y;
+        float gust=textureLod(uNoiseTex,xz/900.-uTime*vec2(.021,.015),0.).r; q.xz += (vec2(.82,.57)*(gust-.35)*.075+vec2(sin(uTime*1.7+cell.x*.7+cell.y),cos(uTime*2.3+cell.y*.9))*(.006+.016*gust))*q.y*q.y/H; // gusts roll across the forest
         float an=r4*6.28; q.xz=mat2(cos(an),-sin(an),sin(an),cos(an))*q.xz; nrm.xz=mat2(cos(an),-sin(an),sin(an),cos(an))*nrm.xz;
         vW=vec3(xz.x,h-.4,xz.y)+q; vN=normalize(nrm+vec3(nn.x,0.,nn.y)*.6); vT.y=con; vT.z=r3; vT.w=q.y/H;
         gl_Position=projectionMatrix*viewMatrix*vec4(vW,1.); }`,
