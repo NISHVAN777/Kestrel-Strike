@@ -25,8 +25,10 @@ export class Pipeline {
     this.resolve = passMaterial(/* glsl */ `in vec2 vUv; out vec4 o; uniform sampler2D uSceneTex;
       void main(){ float d=textureLod(uDepthTex,vUv,0.).r; vec3 r=worldRay(vUv);
         if(uUnder>.5){ vec3 c=vec3(0), p=worldPos(vUv,d); float D=400.; if(d<1.){ D=length(p-uCam); vec3 L=sunInSea(); c=textureLod(uSceneTex,vUv,0.).rgb*(.75+1.5*ripple((p.xz-L.xz/L.y*p.y)/21.)*exp(p.y*.03)); } o=vec4(seaView(c,r,D,gl_FragCoord.xy),1.); return; }
-        if(d>=1.){ vec3 c=mix(fogColor(r),skyColor(r,0.),smoothstep(-.005,.09,r.y)); float mu=dot(r,uSunDir); c+=uSunColor*smoothstep(.99994,.99997,mu)*60.; c+=uSunColor*.05*pow(max(mu,0.),900.);
-          if(uNight>.5&&r.y>0.){ vec3 q=r*260.; vec3 h=hash33(floor(q)); float s=smoothstep(.16,.0,length(fract(q)-.5-(h-.5)*.6))*step(.9965,h.x); c+=s*vec3(.8,.9,1.)*.35*smoothstep(0.,.25,r.y)*(.6+.4*sin(uTime*3.+h.y*40.)); }
+        if(d>=1.){ vec3 c=mix(fogColor(r),skyColor(r,0.),smoothstep(-.005,.09,r.y)); float mu=dot(r,uSunDir); if(uMoon.w>0.){ float R=.0125; vec3 a=normalize(cross(uMoon.xyz,vec3(0,1,0))), b=cross(a,uMoon.xyz); vec2 q=vec2(dot(r,a),dot(r,b))/R; float m=dot(q,q); c+=vec3(.55,.68,.9)*uMoon.w*(.045*pow(max(mu,0.),1400.)+.012*pow(max(mu,0.),60.));
+            if(m<1.&&mu>0.){ vec3 n=vec3(q,sqrt(1.-m)); float mare=texture(uNoiseTex,q*.21+.3).r, cr=texture(uNoiseTex,q*.9+.1).g; float l=smoothstep(-.05,.5,dot(n,normalize(vec3(.62,.25,.75)))); c=mix(c,vec3(1.,.96,.88)*(.35+.95*smoothstep(.34,.62,mare))*(.75+.35*cr)*l*1.15+c*.4,smoothstep(1.,.93,m)*uMoon.w*smoothstep(-.01,.03,r.y)); } }
+          else { c+=uSunColor*smoothstep(.99994,.99997,mu)*60.; c+=uSunColor*.05*pow(max(mu,0.),900.); }
+          if(uNight>.5&&r.y>0.){ vec3 q=r*260.; vec3 h=hash33(floor(q)); float s=smoothstep(.26,.0,length(fract(q)-.5-(h-.5)*.5))*step(.988,h.x)*(.35+3.2*pow(h.z,7.)); float bd=dot(r,normalize(vec3(.5,.35,-.79))), mw=exp(-bd*bd*26.)*smoothstep(.36,.75,texture(uNoiseTex,r.xz/(r.y+.6)*.6).r); c+=vec3(.55,.62,.85)*mw*.028*uMoon.w*smoothstep(.02,.4,r.y); c+=s*mix(vec3(1.,.78,.6),vec3(.7,.85,1.),h.z)*(.35+.3*uMoon.w)*smoothstep(.5,1.,uNight)*smoothstep(0.,.25,r.y)*(.6+.4*sin(uTime*3.+h.y*40.)); }
           o=vec4(c,1.); return; }
         o=vec4(applyFog(textureLod(uSceneTex,vUv,0.).rgb,worldPos(vUv,d)),1.); }`, { uSceneTex: shared.uSceneTex });
     this.mask = passMaterial(/* glsl */ `in vec2 vUv; out vec4 o; uniform vec2 uSun; uniform float uAsp; uniform sampler2D uCloudTex;
