@@ -14,6 +14,11 @@ export const shared = {
   uViewProj: u(new THREE.Matrix4()), uInvViewProj: u(new THREE.Matrix4()), uPrevViewProj: u(new THREE.Matrix4()),
 };
 
+/** What this machine is. `phone` sizes the simulations at load time; `lite` switches every shader to its cheap branch (#ifdef LITE). */
+export const device = { phone: matchMedia('(pointer: coarse)').matches, floatLinear: true, lite: false };
+const live = new Set();
+export function setLite(on) { if (device.lite === on) return; device.lite = on; for (const m of live) { if (on) m.defines.LITE = 1; else delete m.defines.LITE; m.needsUpdate = true; } }
+
 export const DEPTH = /* glsl */ `
 uniform sampler2D uDepthTex; uniform vec2 uRes, uNearFar; uniform mat4 uViewProj, uInvViewProj, uPrevViewProj;
 float linDepth(float d){ float n=uNearFar.x, f=uNearFar.y; return n*f/(f-d*(f-n)); } // distance along the view axis
@@ -24,10 +29,12 @@ vec3 worldPos(vec2 uv, float d){ vec4 p = uInvViewProj*vec4(uv*2.-1., d*2.-1., 1
 /** ShaderMaterial (GLSL ES 3.00) with the shared uniforms and the common library in front. */
 export function material({ vert = FS_VERT, frag, uniforms = {}, ...rest }) {
   const lib = NOISE + COMMON + DEPTH;
-  return new THREE.ShaderMaterial({
+  const m = new THREE.ShaderMaterial({
+    defines: device.lite ? { LITE: 1 } : {},
     glslVersion: THREE.GLSL3, uniforms: { ...shared, ...uniforms },
     vertexShader: lib + vert, fragmentShader: 'precision highp sampler3D;\n' + lib + frag, ...rest,
   });
+  live.add(m); m.addEventListener('dispose', () => live.delete(m)); return m;
 }
 export const passMaterial = (frag, uniforms = {}, rest = {}) =>
   material({ frag, uniforms, depthTest: false, depthWrite: false, ...rest });

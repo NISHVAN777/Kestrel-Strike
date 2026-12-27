@@ -1,16 +1,18 @@
 import { Kit, K, rect, ring, round, chamfer, notch, ell, cee, move, spin, scale, grow } from './kit.js';
-import { rng } from '../core/gfx.js';
+import { rng, device } from '../core/gfx.js';
 
 // Building prototypes in metres, y = 0 at the pavement. Each returns the model, its collision volumes [w, d, y0, y1, x, z] and beacon height.
 const F = 3.9; // office floor
 function plant(k, w, d, y, R, n = 4) { // rooftop machinery
+  if (k.plain) return;
   k.box(-w * 0.12, y, -d * 0.1, w * 0.34, 4.2, d * 0.3, K.METAL, K.ROOF);
   for (let i = 0; i < n; i++) { const x = (R() - 0.5) * w * 0.74, z = (R() - 0.5) * d * 0.74, s = 1.6 + R() * 1.6; k.box(x, y, z, s * 1.7, 1.7, s * 1.2, K.METAL); k.cyl(x, y + 1.7, z, s * 0.42, s * 0.42, 0.35, K.FLAT, 8); }
   k.bar([w * 0.2, y + 0.6, -d * 0.35], [w * 0.2, y + 0.6, d * 0.3], 0.7, K.METAL);
 }
-const parapet = (k, r, y, h = 1.3, t = 0.6, m = K.STONE) => { k.wall(r, y, r, y + h, m); const q = grow(r, -t); k.wall([...q].reverse(), y, [...q].reverse(), y + h, m); for (let i = 0; i < r.length; i++) { const j = (i + 1) % r.length, U = [0, 1, 0], a = [r[i][0], y + h, r[i][1]], b = [r[j][0], y + h, r[j][1]], c = [q[j][0], y + h, q[j][1]], d = [q[i][0], y + h, q[i][1]]; k.tri(a, c, b, U, U, U, 0, 0, 0, m); k.tri(a, d, c, U, U, U, 0, 0, 0, m); } };
+const parapet = (k, r, y, h = 1.3, t = 0.6, m = K.STONE) => { if (k.plain) return; k.wall(r, y, r, y + h, m); const q = grow(r, -t); k.wall([...q].reverse(), y, [...q].reverse(), y + h, m); for (let i = 0; i < r.length; i++) { const j = (i + 1) % r.length, U = [0, 1, 0], a = [r[i][0], y + h, r[i][1]], b = [r[j][0], y + h, r[j][1]], c = [q[j][0], y + h, q[j][1]], d = [q[i][0], y + h, q[i][1]]; k.tri(a, c, b, U, U, U, 0, 0, 0, m); k.tri(a, d, c, U, U, U, 0, 0, 0, m); } };
 const mast = (k, y, h) => { k.cyl(0, y, 0, 0.9, 0.5, h * 0.45, K.METAL, 6); k.cyl(0, y + h * 0.45, 0, 0.4, 0.12, h * 0.55, K.METAL, 5); };
 const fins = (k, r, y0, y1, step, depth, m = K.METAL) => { // vertical mullion blades
+  if (k.plain) return;
   for (let i = 0; i < r.length; i++) { const a = r[i], b = r[(i + 1) % r.length], dx = b[0] - a[0], dz = b[1] - a[1], l = Math.hypot(dx, dz); if (l < step * 0.6) continue; const n = Math.max(1, Math.round(l / step)), nx = dz / l, nz = -dx / l, tx = dx / l * 0.14, tz = dz / l * 0.14;
     for (let j = 0; j < n; j++) { const t = (j + 0.5) / n, x = a[0] + dx * t, z = a[1] + dz * t, X = x + nx * depth, Z = z + nz * depth, q = (s, px, pz) => [px + tx * s, pz + tz * s], P = [q(-1, x, z), q(-1, X, Z), q(1, X, Z), q(1, x, z)], N = [[-dx / l, 0, -dz / l], [nx, 0, nz], [dx / l, 0, dz / l]];
       for (let s = 0; s < 3; s++) { const p = P[s], c = P[s + 1], A = [p[0], y0, p[1]], B = [c[0], y0, c[1]], C = [c[0], y1, c[1]], D = [p[0], y1, p[1]]; k.tri(A, C, B, N[s], N[s], N[s], 0, 0, 0, m); k.tri(A, D, C, N[s], N[s], N[s], 0, 0, 0, m); } } }
@@ -27,7 +29,7 @@ export const TOWERS = [
     const r = round(38, 38, 8, 4), H = 208, n = 26, at = (i) => spin(r, i / n * 1.35, 1 - 0.26 * (i / n) ** 1.6); lobby(k, r); for (let i = 0; i < n; i++) { const a = 8 + (H - 8) * i / n, b = 8 + (H - 8) * (i + 1) / n; k.wall(at(i), a, at(i + 1), b, K.GLASS); if (i % 2) k.slab(grow(at(i), 0.55), a - 0.35, a + 0.35, K.WHITE); } k.cap(at(n), H, K.ROOF); parapet(k, at(n), H, 5, 0.5, K.METAL); plant(k, 24, 24, H, R, 3); return { h: H + 5, vol: [[40, 40, 0, H * 0.5], [32, 32, H * 0.5, H + 5]] }; },
   function gherkin(k) { // tapering ellipse with a glass dome
     const H = 184, n = 30, r = ring(42, 42, 32), f = (t) => (0.8 + 0.2 * Math.sin(Math.min(1, t * 1.9) * Math.PI / 2)) * Math.sqrt(Math.max(0.0004, 1 - Math.max(0, (t - 0.42) / 0.58) ** 2.4)); lobby(k, scale(r, 0.8), 6); for (let i = 0; i < n; i++) { const a = i / n, b = (i + 1) / n; k.wall(spin(r, a * 1.2, f(a)), 6.9 + (H - 7) * a, spin(r, b * 1.2, f(b)), 6.9 + (H - 7) * b, K.GLASS); }
-    for (let i = 0; i < 32; i += 4) for (let j = 0; j < n - 3; j++) { const p = (q, s) => { const c = spin([r[i]], q * 1.2 * s, f(q) * 1.012)[0]; return [c[0], 6.9 + (H - 7) * q, c[1]]; }; k.bar(p(j / n, 1), p((j + 1) / n, 1), 0.55, K.WHITE); k.bar(p(j / n, -1), p((j + 1) / n, -1), 0.55, K.WHITE); } return { h: H, vol: [[41, 41, 0, H * 0.62], [30, 30, H * 0.62, H * 0.86], [16, 16, H * 0.86, H]] }; },
+    if (!k.plain) for (let i = 0; i < 32; i += 4) for (let j = 0; j < n - 3; j++) { const p = (q, s) => { const c = spin([r[i]], q * 1.2 * s, f(q) * 1.012)[0]; return [c[0], 6.9 + (H - 7) * q, c[1]]; }; k.bar(p(j / n, 1), p((j + 1) / n, 1), 0.55, K.WHITE); k.bar(p(j / n, -1), p((j + 1) / n, -1), 0.55, K.WHITE); } return { h: H, vol: [[41, 41, 0, H * 0.62], [30, 30, H * 0.62, H * 0.86], [16, 16, H * 0.86, H]] }; },
   function wedge(k, R) { // sloping top
     const r = chamfer(40, 34, 5), H = 150, top = (p) => H + (p[0] + 20) * 1.15; lobby(k, r); k.wall(r, 7.9, r, top, K.GLASS); k.cap(r, top, K.METAL); fins(k, rect(40, 34), 8, H - 2, 8, 0.9, K.WHITE); k.box(-23.5, 0, 0, 8, H + 6, 15, K.BLANK, K.ROOF); return { h: H + 46, vol: [[40, 34, 0, H + 14], [18, 32, H + 14, H + 42, 11, 0], [9, 15, 0, H + 6, -23, 0]] }; },
   function balconies(k, R) { // residential tower
@@ -69,6 +71,6 @@ export const HOUSES = [
 
 /** Build every prototype once. */
 export function buildForms() {
-  const make = (f, i, set) => { const k = new Kit(), m = f(k, rng(100 + i)); m.vol ||= [[m.w * 0.94, m.d * 0.92, 0, m.h]]; if (!m.w) { m.w = Math.max(...m.vol.map((v) => v[0] + Math.abs(v[4] || 0) * 2)); m.d = Math.max(...m.vol.map((v) => v[1] + Math.abs(v[5] || 0) * 2)); } return { ...m, set, name: f.name, geo: k.geometry() }; };
+  const make = (f, i, set) => { const k = new Kit(), m = f(k, rng(100 + i)); if (set === 'tower' && device.phone) { const p = new Kit(); p.plain = true; f(p, rng(100 + i)); m.plain = p.geometry(); } m.vol ||= [[m.w * 0.94, m.d * 0.92, 0, m.h]]; if (!m.w) { m.w = Math.max(...m.vol.map((v) => v[0] + Math.abs(v[4] || 0) * 2)); m.d = Math.max(...m.vol.map((v) => v[1] + Math.abs(v[5] || 0) * 2)); } return { ...m, set, name: f.name, geo: k.geometry() }; };
   return [...TOWERS.map((f, i) => make(f, i, 'tower')), ...BLOCKS.map((f, i) => make(f, i + 40, 'block')), ...HOUSES.map((f, i) => make(f, i + 80, 'house'))];
 }

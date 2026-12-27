@@ -31,7 +31,8 @@ export class Kit {
     return this;
   }
   prism(r, y0, y1, k, top = K.ROOF) { this.wall(r, y0, r, y1, k); if (top !== null) this.cap(r, y1, top); return this; }
-  slab(r, y0, y1, k) { return this.wall(r, y0, r, y1, k).cap(r, y1, k).cap(r, y0, k, -1); }
+  /** `plain` kits skip thin trim: the distant version of a tower on phones. */
+  slab(r, y0, y1, k) { return this.plain ? this : this.wall(r, y0, r, y1, k).cap(r, y1, k).cap(r, y0, k, -1); }
   box(x, y, z, w, h, d, k, top = k) { return this.prism(move(rect(w, d), x, z), y, y + h, k, top); }
   cyl(x, y, z, r0, r1, h, k, seg = 14, top = k) { const a = move(ring(r0 * 2, r0 * 2, seg), x, z), b = move(ring(r1 * 2, r1 * 2, seg), x, z); this.wall(a, y, b, y + h, k); if (r1 > 0.05) this.cap(b, y + h, top); return this; }
   /** Thin straight member between two points, for masts, braces and rails. */
