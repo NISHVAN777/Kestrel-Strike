@@ -70,7 +70,7 @@ void main(){
   float near = smoothstep(2600.,200.,dist), mid = smoothstep(14000.,2500.,dist);
   vec4 a = tex(p/1900.), b = tex(p/260.), c = tex(p/41.);
 #ifdef LITE
-  vec4 d = c;
+  vec4 d = c; if(uRich>.5) d = tex(p/7.3);
 #else
   vec4 d = tex(p/7.3);
 #endif
@@ -79,6 +79,7 @@ void main(){
   vec3 w = pow(abs(N),vec3(4.)); w/=w.x+w.y+w.z;
 #ifdef LITE
   vec4 rk = mix(tex(p/120.), tex(vec2(p.x+p.y,h)/120.), smoothstep(.3,.7,w.x+w.z)), rk2 = c;
+  if(uRich>.5) { rk = tex(vW.zy/120.)*w.x + tex(p/120.)*w.y + tex(vW.xy/120.)*w.z; rk2 = tex(vW.zy/23.)*w.x + tex(p/23.)*w.y + tex(vW.xy/23.)*w.z; }
 #else
   vec4 rk = tex(vW.zy/120.)*w.x + tex(p/120.)*w.y + tex(vW.xy/120.)*w.z;
   vec4 rk2 = tex(vW.zy/23.)*w.x + tex(p/23.)*w.y + tex(vW.xy/23.)*w.z;
@@ -89,11 +90,7 @@ void main(){
   float rocky = smoothstep(.20,.34,steep+(n-.5)*.16);
   vec2 rg = ((rk.ba-.5)*2.4*mid + (rk2.ba-.5)*1.5*near);
   N = normalize(N + vec3(mix(g.x,rg.x,rocky), 0., mix(g.y,rg.y,rocky)));
-#ifdef LITE
-  float strata = a.r;
-#else
   float strata = tex(vec2(h/330.+a.r*.9+b.r*.12, a.g*.4)).r;
-#endif
   vec3 rock = mix(vec3(.10,.092,.09), vec3(.40,.35,.30), clamp(rockN*1.25-.12,0.,1.)); rock *= .72+.5*strata; rock *= .6+.7*a.g;
   vec3 grass = mix(vec3(.052,.082,.022), vec3(.15,.145,.05), smoothstep(.35,.7,n)); grass = mix(grass, vec3(.17,.145,.075), smoothstep(500.,1200.,h+n*200.)*.75);
   vec3 col = mix(grass, rock, rocky); float rough = .92;
@@ -111,9 +108,10 @@ void main(){
   float ao = land.w*mix(1.,.6+.6*rockN,rocky*.8);
   vec3 V = normalize(uCam-vW); float nl = max(dot(N,uSunDir),0.);
   vec3 lit = col*(nl*sh*uSunColor/PI*1.1 + ao*mix(uAmbGround,uAmbSky,N.y*.5+.5)+blastLight(vW,N));
-#ifndef LITE
-  lit += uSunColor*sh*ggx(N,V,uSunDir,max(rough,.25),.03)*mix(.35,1.,snow+wet);
+#ifdef LITE
+  if(uRich>.5)
 #endif
+  lit += uSunColor*sh*ggx(N,V,uSunDir,max(rough,.25),.03)*mix(.35,1.,snow+wet);
   lit += snow*.12*ao*uAmbSky*vec3(.5,.75,1.);
   lit += em*vec3(1.,.62,.27)*(.15+.85*uNight);
   o = vec4(lit,1.);
@@ -196,7 +194,7 @@ export class Terrain {
   /** CDLOD quadtree selection: finer patches near the camera, frustum and sea-floor culled. */
   update(cam) {
     this.frustum.setFromProjectionMatrix(shared.uViewProj.value);
-    let n = 0; const a = this.inst.array, cx = cam.x, cy = cam.y * 0.7, cz = cam.z, L = this.pyr.length - 1, K = DETAIL.value = device.lite ? 1.35 : 2.3;
+    let n = 0; const a = this.inst.array, cx = cam.x, cy = cam.y * 0.7, cz = cam.z, L = this.pyr.length - 1, K = DETAIL.value = !device.lite ? 2.3 : shared.uRich.value ? 1.8 : 1.35;
     const visit = (lv, i, j) => {
       const size = LEAF * (1 << lv), side = 1 << (L - lv), top = this.pyr[lv][j * side + i];
       if (top < -45) return;
