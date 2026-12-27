@@ -1,0 +1,43 @@
+import * as THREE from 'three';
+import { shared, material } from '../core/gfx.js';
+
+// Two small ray-marched volumes that ride on the airframe, in its local space (nose -Z).
+const VERT = /* glsl */ `out vec3 vP; flat out vec3 vC; void main(){ vP=position; vC=(inverse(modelMatrix)*vec4(uCam,1.)).xyz; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }`;
+const RAY = /* glsl */ `in vec3 vP; flat in vec3 vC; out vec4 o; uniform sampler3D uDetail3D; uniform vec3 uMin,uMax;
+  vec2 span(vec3 rd){ vec3 a=(uMin-vC)/rd, b=(uMax-vC)/rd; vec3 n=min(a,b), f=max(a,b); vec2 t=vec2(max(max(n.x,n.y),max(n.z,0.)), min(f.x,min(f.y,f.z)));
+    vec2 uv=gl_FragCoord.xy/uRes; vec3 wr=worldRay(uv); vec3 fw=-vec3(viewMatrix[0][2],viewMatrix[1][2],viewMatrix[2][2]); t.y=min(t.y, linDepth(textureLod(uDepthTex,uv,0.).r)/dot(wr,fw)); return t; }`;
+const volume = (min, max, frag, uniforms, blend) => {
+  const size = new THREE.Vector3().subVectors(max, min), g = new THREE.BoxGeometry(size.x, size.y, size.z); g.translate((min.x + max.x) / 2, (min.y + max.y) / 2, (min.z + max.z) / 2);
+  const m = new THREE.Mesh(g, material({ vert: VERT, frag: RAY + frag, side: THREE.BackSide, transparent: true, depthWrite: false, depthTest: false, uniforms: { uMin: { value: min }, uMax: { value: max }, uDetail3D: shared.uDetail3D, ...uniforms }, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: blend }));
+  m.frustumCulled = false; return m;
+};
+
+/** Condensation: sheet over the wings under G, leading-edge vortices at high alpha, a cone near Mach 1. */
+export function vaporVolume() {
+  const u = { uG: { value: 0 }, uMach: { value: 0 }, uAoA: { value: 0 } };
+  const mesh = volume(new THREE.Vector3(-7.5, -4.2, -6), new THREE.Vector3(7.5, 5, 13), /* glsl */ `uniform float uG,uMach,uAoA;
+    float dens(vec3 p){
+      float ax=abs(p.x); vec3 q=vec3(p.x*.11,p.y*.16,p.z*.055-uTime*2.6); float n=textureLod(uDetail3D,q,0.).r, n2=textureLod(uDetail3D,q*2.7+.3,0.).r; float no=n*.65+n2*.35; float d=0.;
+      if(uG>.01){ float le=-1.0+(ax-1.8)*.97; float s=p.z-le; float hgt=.14+.17*max(s,0.); float y=p.y-.18; float sheet=smoothstep(0.,1.2,s)*smoothstep(10.,3.,s)*smoothstep(6.6,5.4,ax)*smoothstep(.7,1.7,ax)*smoothstep(-.12,.05,y)*exp(-max(y,0.)*max(y,0.)/(hgt*hgt)); d+=sheet*smoothstep(.72-.45*uG,1.02-.3*uG,no)*uG*2.4; }
+      if(uAoA>.01){ float s=p.z+4.6; if(s>0.){ vec2 c=vec2(1.15+.10*s,.38+.075*s); float r=.10+.045*s; vec2 e=vec2(ax,p.y)-c; float a=atan(e.y,e.x); d+=exp(-dot(e,e)/(r*r))*smoothstep(0.,1.5,s)*smoothstep(17.,6.,s)*uAoA*1.7*(.45+.55*sin(a*2.+s*3.-uTime*40.)*.5+no*.4); } }
+      if(uMach>.01){ float s=p.z+1.6; float r=length(vec2(p.x,p.y*1.12)); float R=1.2+s*1.18-.06*s*s; float edge=3.9+.5*(no-.5); float cone=smoothstep(.55+.12*s,0.,abs(r-R))*smoothstep(0.,.9,s)*smoothstep(edge+.12,edge-.1,s); float fill=smoothstep(R,R*.6,r)*smoothstep(1.8,3.7,s)*smoothstep(edge+.12,edge-.15,s)*.42; d+=(cone+fill)*(.4+no*.9)*uMach*1.5; }
+      return d; }
+    void main(){ vec3 rd=normalize(vP-vC); vec2 t=span(rd); if(t.y<=t.x) discard; const int N=30; float dt=(t.y-t.x)/float(N); float s=t.x+dt*fract(ign(gl_FragCoord.xy)+uTime*7.3); float T=1.;
+      for(int i=0;i<N;i++){ if(s>t.y||T<.03) break; T*=exp(-dens(vC+rd*s)*dt*1.15); s+=dt; }
+      if(T>.995) discard; float mu=dot(worldRay(gl_FragCoord.xy/uRes),uSunDir); vec3 L=uAmbSky*1.05+uSunColor*(.13+.34*pow(max(mu,0.),6.)); o=vec4(L*(1.-T),1.-T); }`, u, THREE.OneMinusSrcAlphaFactor);
+  mesh.renderOrder = 5;
+  return { mesh, set(g, mach, aoa) { u.uG.value = g; u.uMach.value = mach; u.uAoA.value = aoa; mesh.visible = g > 0.01 || mach > 0.01 || aoa > 0.01; } };
+}
+
+/** Afterburner plume with shock diamonds. */
+export function plumeVolume(engines, hue = 0) {
+  const u = { uAB: { value: 0 }, uThr: { value: 0 }, uE: { value: engines[1].clone() }, uHue: { value: hue } }, e = engines[0], x = Math.abs(e.x) + 0.9;
+  const mesh = volume(new THREE.Vector3(-x, e.y - 0.9, e.z - 0.5), new THREE.Vector3(x, e.y + 0.9, e.z + 11), /* glsl */ `uniform float uAB,uThr,uHue; uniform vec3 uE;
+    void main(){ vec3 rd=normalize(vP-vC); vec2 t=span(rd); if(t.y<=t.x) discard; const int N=30; float dt=(t.y-t.x)/float(N); float s=t.x+dt*fract(ign(gl_FragCoord.xy)+uTime*5.1); vec3 c=vec3(0); float L=1.6+uAB*8.2+.35*sin(uTime*61.);
+      vec3 hot=mix(vec3(.45,.5,1.6),vec3(1.5,.35,.5),uHue);
+      for(int i=0;i<N;i++){ if(s>t.y) break; vec3 p=vC+rd*s; float z=p.z-uE.z; float r=length(vec2(abs(p.x)-abs(uE.x),p.y-uE.y)); s+=dt; if(z<-.4||z>L) continue; float k=clamp(z/L,0.,1.);
+        float n=textureLod(uDetail3D,vec3(p.xy*.35,p.z*.16-uTime*5.),0.).r; float R=.56*(1.-.55*k)*(.85+.3*n); float core=exp(-r*r/(R*R*.42)); float dia=pow(.5+.5*cos(z*4.3+.5),4.)*exp(-r*r/.035)*exp(-z*.33);
+        float f=(1.-k)*(1.-k); c+=dt*(mix(hot,vec3(1.7,.62,.22),smoothstep(.05,.75,k))*core*f*(.35+uAB*2.6)+dia*vec3(2.4,2.,2.6)*uAB*5.); }
+      o=vec4(c*(.18+.82*max(uAB,uThr*.12))*2.6,0.); }`, u, THREE.OneFactor);
+  mesh.renderOrder = 6; return { mesh, set(ab, thr) { u.uAB.value = ab; u.uThr.value = thr; mesh.visible = ab > 0.02 || thr > 0.3; } };
+}
