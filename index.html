@@ -2,16 +2,33 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#12171b">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <title>Kestrel Strike</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%23161b1f'/%3E%3Cpath d='M2 10l15 7 13-9-12 14zM9 19l8 2v7z' fill='%23ff5a26'/%3E%3C/svg%3E">
 </head>
 <body>
 <canvas id="view" aria-label="3D flight view"></canvas>
 <canvas id="hud" aria-hidden="true"></canvas>
+<div id="touch" aria-label="Touch controls">
+  <div id="stick"><div id="ring"><i id="knob"></i></div></div>
+  <button type="button" class="gun" data-key="KeyF">Gun</button>
+  <button type="button" class="msl" data-key="Space">Missile<b id="n-msl"></b></button>
+  <button type="button" class="flare" data-key="KeyX">Flares<b id="n-flare"></b></button>
+  <button type="button" class="boost" data-key="ShiftLeft">Boost</button>
+  <button type="button" class="brake" data-key="KeyB">Brake</button>
+  <div class="top">
+    <button type="button" data-key="KeyT">Target</button>
+    <button type="button" data-key="KeyC">View</button>
+    <button type="button" data-key="KeyP">Pause</button>
+  </div>
+</div>
 
 <section id="menu" class="panel" hidden>
-  <h1>Kestrel<br>Strike</h1>
+  <h1>Kestrel <br>Strike</h1>
   <p class="lede">A raid is crossing the ridge. Hold the bay.</p>
   <nav>
     <button class="go" data-act="mission">Fly the mission</button>
@@ -24,6 +41,13 @@
     <span>Graphics</span><div class="opt opt-quality"></div>
   </div>
   <dl id="controls" hidden>
+    <div class="t"><dt>Left thumb</dt><dd>Drag to steer</dd></div>
+    <div class="t"><dt>Gun</dt><dd>Hold to shoot</dd></div>
+    <div class="t"><dt>Missile</dt><dd>Hold a target to lock, then tap</dd></div>
+    <div class="t"><dt>Flares</dt><dd>Tap when a missile chases you</dd></div>
+    <div class="t"><dt>Boost, Brake</dt><dd>Hold for more or less speed</dd></div>
+    <div class="t"><dt>Fly into the sea</dt><dd>Hide for 5 seconds (Boost leaps out)</dd></div>
+    <div class="t"><dt>Target, View</dt><dd>Next enemy, change camera</dd></div>
     <div><dt>Mouse</dt><dd>Point where to fly</dd></div>
     <div><dt>Arrows, A D</dt><dd>Direct pitch and roll</dd></div>
     <div><dt>Q E</dt><dd>Rudder</dd></div>
@@ -70,6 +94,11 @@
 <aside id="guide" hidden aria-label="Controls">
   <h3>Controls</h3>
   <dl>
+    <div class="t"><dt>Left thumb</dt><dd>Steer</dd></div>
+    <div class="t"><dt>Gun</dt><dd>Hold to shoot</dd></div>
+    <div class="t"><dt>Missile</dt><dd>Tap when locked</dd></div>
+    <div class="t"><dt>Flares</dt><dd>Stop missiles</dd></div>
+    <div class="t boost"><dt>Boost</dt><dd>Go faster</dd></div>
     <div><dt>Mouse</dt><dd>Steer</dd></div>
     <div><dt>W S</dt><dd>Faster, slower</dd></div>
     <div><dt>Shift</dt><dd>Afterburner</dd></div>
@@ -80,12 +109,13 @@
     <div><dt>T</dt><dd>Next target</dd></div>
     <div><dt>C</dt><dd>Change view</dd></div>
     <div><dt>P</dt><dd>Pause</dd></div>
+    <div class="sea t"><dt>Fly into sea</dt><dd>Hide for 5 s</dd></div>
     <div class="sea"><dt>Fly into sea</dt><dd>Hide for 5 s</dd></div>
   </dl>
   <i id="guide-bar"></i>
 </aside>
 
-<div id="loading"><h1>Kestrel<br>Strike</h1><div class="track"><i id="load-bar"></i></div><p id="load-text">Loading</p></div>
+<div id="loading"><h1>Kestrel <br>Strike</h1><div class="track"><i id="load-bar"></i></div><p id="load-text">Loading</p></div>
 <script type="module" src="/src/main.js"></script>
 </body>
 </html>

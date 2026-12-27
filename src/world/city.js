@@ -103,7 +103,7 @@ export class City {
       }
     }
     const cm = new THREE.DataTexture(map, 64, 64, THREE.RedFormat); cm.needsUpdate = true; this.map = cm; this.blocks = map;
-    const ht = this.ht = new THREE.DataTexture(this.heights, 512, 512, THREE.RedFormat, THREE.FloatType); ht.minFilter = ht.magFilter = THREE.LinearFilter; ht.needsUpdate = true; shared.uCityH.value = ht;
+    const fl = shared.floatLinear, ht = this.ht = new THREE.DataTexture(fl ? this.heights : Uint16Array.from(this.heights, (v) => THREE.DataUtils.toHalfFloat(v)), 512, 512, THREE.RedFormat, fl ? THREE.FloatType : THREE.HalfFloatType); ht.minFilter = ht.magFilter = THREE.LinearFilter; ht.needsUpdate = true; shared.uCityH.value = ht;
     this.mat = material({ vert: VERT, frag: FRAG });
     for (const f of forms) { // full detail nearby, plain massing with the same facade far away
       f.near = this.batch(f.geo, f.list.length); f.near.renderOrder = f.set === 'tower' ? 1 : 0; if (f.set !== 'tower') { f.far = this.batch(this.massing(f), f.list.length); f.far.renderOrder = 2; f.reach = f.set === 'house' ? 750 : 1300; }
@@ -147,6 +147,7 @@ export class City {
     for (let j = Math.floor((z - hd - 4) / 128); j <= Math.floor((z + hd + 4) / 128); j++) for (let i = Math.floor((x - hw - 4) / 128); i <= Math.floor((x + hw + 4) / 128); i++) { const k = i * 4096 + j; if (!this.grid.has(k)) this.grid.set(k, []); this.grid.get(k).push(c); } return c;
   }
   /** Rooftop (or street) height at a world position. */
+  syncRoofs() { const d = this.ht.image.data; if (d !== this.heights) for (let i = 0; i < d.length; i++) d[i] = THREE.DataUtils.toHalfFloat(this.heights[i]); this.ht.needsUpdate = true; }
   roof(x, z) { const i = ((x - CITY.x) / 4096 + 0.5) * 512 | 0, j = ((z - CITY.z) / 4096 + 0.5) * 512 | 0; return Math.max(CITY.h, this.heights[j * 512 + i] || 0); }
   /** What a point touches: a collider (with .b for a building), a ship, or null. */
   touch(p, r = 0) {
@@ -163,13 +164,13 @@ export class City {
   update(dt, fx) {
     this.falling = this.falling.filter((b) => {
       b.t += dt; if (b.t > 0.7) b.v = Math.min(75, b.v + (7 + b.h * 0.03) * dt); b.fall += b.v * dt + 1e-4; fx(b, dt);
-      if (!b.open) { b.open = true; this.raster(b, false); this.ht.needsUpdate = true; for (const l of this.grid.values()) for (const c of l) if (c.b === b) c.off = true; }
+      if (!b.open) { b.open = true; this.raster(b, false); this.syncRoofs(); for (const l of this.grid.values()) for (const c of l) if (c.b === b) c.off = true; }
       if (b.fall < b.h + 6) return true; const i = this.rubbleN++ % 60, m = this.rubble, k = b.hw / 20; m.ib.array.set([b.x, CITY.h, b.z, k, 0.55 + Math.min(1, b.h / 160), Math.cos(b.seed * 6), Math.sin(b.seed * 6), b.seed, b.hue, 0, 0], i * 11); m.ib.needsUpdate = true; m.g.instanceCount = Math.min(60, this.rubbleN); return false;
     });
   }
   reset() {
     const orig = { tower: 3, block: 1.6, house: 0.8 }; let any = false; for (const b of this.buildings) { b.hp = orig[b.f.set]; if (b.open) { any = true; b.open = false; b.fall = 0; } }
-    this.falling = []; if (any) { this.heights.fill(0); this.buildings.forEach((b) => this.raster(b, true)); this.ht.needsUpdate = true; for (const l of this.grid.values()) for (const c of l) c.off = false; } this.hitI = 0; shared.uHitN.value = 0; this.rubbleN = 0; this.rubble.g.instanceCount = 0; this.life?.reset();
+    this.falling = []; if (any) { this.heights.fill(0); this.buildings.forEach((b) => this.raster(b, true)); this.syncRoofs(); for (const l of this.grid.values()) for (const c of l) c.off = false; } this.hitI = 0; shared.uHitN.value = 0; this.rubbleN = 0; this.rubble.g.instanceCount = 0; this.life?.reset();
   }
   buildRubble() {
     const k = new Kit(), R = rng(5); for (let i = 0; i < 70; i++) { const r = 19 * Math.sqrt(R()), a = R() * 6.28, y = Math.max(0, (1 - r / 19) * 9 * R()), s = 1.2 + R() * 4, x = Math.cos(a) * r, z = Math.sin(a) * r, m = [K.STONE, K.BLANK, K.METAL, K.ROOF][R() * 4 | 0]; k.bar([x - s, y, z - s * R()], [x + s * R(), y + s * R() * 1.4, z + s * R()], 0.5 + R() * 1.8, m); } k.wall(ring(38, 36, 14), -0.5, scale(ring(38, 36, 14), 0.35), 5, K.ROOF).cap(scale(ring(38, 36, 14), 0.35), 5, K.ROOF);

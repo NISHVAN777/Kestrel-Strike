@@ -126,7 +126,11 @@ export class Terrain {
     this.h = new Float32Array(RES * RES); const strip = new Float32Array(RES * 256 * 4);
     for (let y = 0; y < RES; y += 256) { this.renderer.readRenderTargetPixels(full, 0, y, RES, 256, strip); for (let i = 0; i < RES * 256; i++) this.h[y * RES + i] = strip[i * 4]; }
     full.dispose();
-    const t = new THREE.DataTexture(this.h, RES, RES, THREE.RedFormat, THREE.FloatType);
+    let t; if (shared.floatLinear) t = new THREE.DataTexture(this.h, RES, RES, THREE.RedFormat, THREE.FloatType);
+    else { // many phones cannot filter 32-bit textures: split each height into two 16-bit parts that filter exactly and add up in the shader
+      const d = new Uint16Array(RES * RES * 2), half = THREE.DataUtils.toHalfFloat; for (let i = 0; i < this.h.length; i++) { const c = Math.round(this.h[i] / 4) * 4; d[i * 2] = half(c); d[i * 2 + 1] = half(this.h[i] - c); }
+      t = new THREE.DataTexture(d, RES, RES, THREE.RGFormat, THREE.HalfFloatType);
+    }
     t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.generateMipmaps = true; t.needsUpdate = true;
     shared.uHeightMap.value = t;
     // Max-height pyramid for culling.
@@ -137,13 +141,13 @@ export class Terrain {
     this.landRT = target(RES, RES, { type: THREE.UnsignedByteType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, anisotropy: 4 });
     // Normals, long mountain shadows and large-scale AO, re-baked whenever the sun moves.
     this.bake = passMaterial(/* glsl */ `in vec2 vUv; out vec4 o; uniform vec3 uL;
-      float H(vec2 u){ return textureLod(uHeightMap,u,0.).r; }
+      float HL(vec2 u, float l){ vec2 h=textureLod(uHeightMap,u,l).rg; return h.r+h.g; } float H(vec2 u){ return HL(u,0.); }
       void main(){ float e=1./${RES}.; float t=WORLD*e; float h=H(vUv);
         vec3 n=normalize(vec3(H(vUv-vec2(e,0))-H(vUv+vec2(e,0)), 2.*t, H(vUv-vec2(0,e))-H(vUv+vec2(0,e))));
         vec3 p=vec3(vUv.x,h+3.,vUv.y); float s=1., d=t*1.5; vec3 L=uL; float hl=max(length(L.xz),1e-3);
         for(int i=0;i<72;i++){ vec2 u=vUv+L.xz/hl*d/WORLD; float y=h+3.+L.y/hl*d; if(y>3400.||u!=clamp(u,0.,1.)) break; float dh=H(u)-y; s=min(s,1.-clamp(dh/(6.+d*.018)+.5,0.,1.)); d*=1.075; d+=t*.35; }
         s=smoothstep(0.,.75,s);
-        float ao=1.; for(int l=2;l<6;l++) ao*=1.-clamp((textureLod(uHeightMap,vUv,float(l)).r-h)/(t*float(1<<l)*1.1),0.,.45);
+        float ao=1.; for(int l=2;l<6;l++) ao*=1.-clamp((HL(vUv,float(l))-h)/(t*float(1<<l)*1.1),0.,.45);
         o=vec4(n.x*.5+.5,n.z*.5+.5,s,ao); }`, { uL: { value: new THREE.Vector3() } });
   }
   bakeLight() { this.row = 0; this.bake.uniforms.uL.value.copy(shared.uSunDir.value); pass(this.renderer, this.bake, this.landRT); shared.uLandTex.value = this.landRT.texture; }
