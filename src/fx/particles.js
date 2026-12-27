@@ -1,7 +1,7 @@
 import * as THREE from 'three';
-import { shared, material, passMaterial, pass, target } from '../core/gfx.js';
+import { shared, device, material, passMaterial, pass, target } from '../core/gfx.js';
 
-const S = 128, MAX = S * S, Q = 1500;
+const S = device.phone ? 80 : 128, MAX = S * S, Q = 1500;
 export const P = { SMOKE: 0, FIRE: 1, SPARK: 2, TRAIL: 3, DEBRIS: 4, SPLASH: 5, FLARE: 6, FLASH: 7, BUBBLE: 8, DUST: 9, SHOCK: 10 };
 const OUT = `layout(location=0) out vec4 o0; layout(location=1) out vec4 o1; layout(location=2) out vec4 o2;`;
 

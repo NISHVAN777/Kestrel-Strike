@@ -27,7 +27,13 @@ export class Clouds {
   }
 
   materials() {
-    this.march = passMaterial(/* glsl */ `in vec2 vUv; layout(location=0) out vec4 o; layout(location=1) out vec4 oD; uniform sampler3D uShape3D,uDetail3D; uniform int uSteps; uniform float uFrame;
+    this.march = passMaterial(/* glsl */ `in vec2 vUv; layout(location=0) out vec4 o; layout(location=1) out vec4 oD;
+#ifdef LITE
+#define LS_FINE false
+#else
+#define LS_FINE true
+#endif
+      uniform sampler3D uShape3D,uDetail3D; uniform int uSteps; uniform float uFrame;
       float density(vec3 p, bool hi, bool fine){
         float h=(p.y-CLOUD_B)/(CLOUD_T-CLOUD_B); if(h<0.||h>1.) return 0.;
         vec2 w=textureLod(uWeather,p.xz/38000.+uTime*vec2(.00018,.00007),0.).rg; float cov=smoothstep(1.-uCoverage-.05,1.-uCoverage+.26,w.r); if(cov<=.001) return 0.;
@@ -48,9 +54,15 @@ export class Clouds {
         float mu=dot(rd,uSunDir); float sig=.030; vec3 amb0=uAmbGround*1.2+uAmbSky*.35, amb1=uAmbSky*1.15;
         t+=(dt0+k*t0*.6)*j;
         for(int i=0;i<uSteps;i++){
-          float dt=dt0+k*.62*t; if(t>t1||T<.02) break; vec3 p=ro+rd*t; float d=density(p,true,t<5200.);
+          float dt=dt0+k*.62*t; if(t>t1||T<.02) break; vec3 p=ro+rd*t; float d=density(p,true,t<5200.&&LS_FINE);
           if(d>.003){ empty=0;
-            float od=0., s=60.; vec3 q=p; for(int l=0;l<5;l++){ q+=uSunDir*s; od+=density(q,l<2,false)*s; s*=1.75; }
+            
+#ifdef LITE
+            const int LS=2; float od=0., s=230.;
+#else
+            const int LS=5; float od=0., s=60.;
+#endif
+            vec3 q=p; for(int l=0;l<LS;l++){ q+=uSunDir*s; od+=density(q,l<2&&LS>2,false)*s; s*=1.75; }
             float tau=od*sig; float lt=0., aa=1., bb=1., cc=1.; for(int n=0;n<3;n++){ lt+=aa*exp(-tau*bb)*mix(hg(mu,.72*cc),hg(mu,-.18*cc),.35); aa*=.62; bb*=.24; cc*=.5; }
             float h=clamp((p.y-CLOUD_B)/(CLOUD_T-CLOUD_B),0.,1.); float powder=1.-.55*exp(-d*6.);
             vec3 S=uSunColor*lt*3.6*powder+mix(amb0,amb1,h)*(.55+.45*(1.-d));
@@ -68,7 +80,11 @@ export class Clouds {
       { uCur: { value: null }, uDist: { value: null }, uHist: { value: null }, uReset: { value: 1 }, uPx: { value: new THREE.Vector2() } });
     // Depth-aware upsample, blended over the scene: colour + scene * transmittance.
     this.composite = passMaterial(/* glsl */ `in vec2 vUv; out vec4 o; uniform vec2 uLow; uniform sampler2D uCloudTex;
-      void main(){ float z=linDepth(textureLod(uDepthTex,vUv,0.).r); vec2 q=vUv*uLow-.5, i=floor(q), f=q-i; vec4 s=vec4(0); float w=0.; float jit=ign(gl_FragCoord.xy)-.5; f=clamp(f+jit*.35,0.,1.);
+      void main(){ float z=linDepth(textureLod(uDepthTex,vUv,0.).r);
+#ifdef LITE
+        o=mix(vec4(0,0,0,1),textureLod(uCloudTex,vUv,0.),smoothstep(500.,1500.,z)); return; // nothing hangs in front of nearby things
+#endif
+        vec2 q=vUv*uLow-.5, i=floor(q), f=q-i; vec4 s=vec4(0); float w=0.; float jit=ign(gl_FragCoord.xy)-.5; f=clamp(f+jit*.35,0.,1.);
         for(int k=0;k<4;k++){ vec2 g=vec2(k&1,k>>1); vec2 u=(i+g+.5)/uLow; float zz=linDepth(textureLod(uDepthTex,u,0.).r); float b=mix(1.-f.x,f.x,g.x)*mix(1.-f.y,f.y,g.y)+.002; b/=1e-3+abs(log(z/zz)); s+=textureLod(uCloudTex,u,0.)*b; w+=b; }
         o=s/w; }`, { uLow: { value: new THREE.Vector2() }, uCloudTex: shared.uCloudTex },
       { transparent: true, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.SrcAlphaFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor });
@@ -80,8 +96,9 @@ export class Clouds {
     this.accum.uniforms.uPx.value.set(1 / this.raw.width, 1 / this.raw.height); this.composite.uniforms.uLow.value.set(this.raw.width, this.raw.height);
     shared.uCloudTex.value = this.h0.texture;
   }
+  clear() { if (this.empty) return; this.empty = true; const R = this.renderer; R.setRenderTarget(this.h0); R.setClearColor(0, 1); R.clear(); R.setClearColor(0, 0); this.reset = true; shared.uCloudTex.value = this.h0.texture; }
   render(frame) {
-    const R = this.renderer; this.march.uniforms.uSteps.value = this.steps; this.march.uniforms.uFrame.value = frame % 64;
+    this.empty = false;    const R = this.renderer; this.march.uniforms.uSteps.value = this.steps; this.march.uniforms.uFrame.value = frame % 64;
     pass(R, this.march, this.raw);
     const u = this.accum.uniforms; u.uCur.value = this.raw.textures[0]; u.uDist.value = this.raw.textures[1]; u.uHist.value = this.h0.texture; u.uReset.value = this.reset ? 1 : 0; this.reset = false;
     pass(R, this.accum, this.h1); [this.h0, this.h1] = [this.h1, this.h0]; shared.uCloudTex.value = this.h0.texture;

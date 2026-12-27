@@ -1,7 +1,8 @@
 import * as THREE from 'three';
-import { shared, passMaterial, pass, target, clamp } from '../core/gfx.js';
+import { shared, device, setLite, passMaterial, pass, target, clamp } from '../core/gfx.js';
 
 export const QUALITY = {
+  lite: { name: 'Lite', lite: true, scale: 1, cloudDiv: 6, steps: 12, ssr: 0, foliage: 0.5, dpr: 1 }, // phones
   low: { name: 'Low', scale: 0.6, cloudDiv: 4, steps: 24, ssr: 0, foliage: 1, dpr: 1 },
   medium: { name: 'Medium', scale: 0.85, cloudDiv: 4, steps: 38, ssr: 18, foliage: 1, dpr: 1 },
   high: { name: 'High', scale: 1, cloudDiv: 3, steps: 48, ssr: 26, foliage: 2, dpr: 1, msaa: 2 },
@@ -49,19 +50,30 @@ export class Pipeline {
       float lum(vec3 c){ c*=uExp; return dot(c/(1.+c),vec3(.3,.59,.11)); }
       vec3 S(vec2 u){ return textureLod(tScene,u,0.).rgb; }
       // FXAA on tone-compressed luma
-      vec3 fxaa(vec2 u){ vec3 m=S(u); float M=lum(m), a=lum(S(u+vec2(-1,-1)*uPx)), b=lum(S(u+vec2(1,-1)*uPx)), c=lum(S(u+vec2(-1,1)*uPx)), d=lum(S(u+vec2(1,1)*uPx)); float mn=min(M,min(min(a,b),min(c,d))), mx=max(M,max(max(a,b),max(c,d))); vec3 sharp=max(m+(m-S(u+vec2(1,0)*uPx)*.25-S(u-vec2(1,0)*uPx)*.25-S(u+vec2(0,1)*uPx)*.25-S(u-vec2(0,1)*uPx)*.25)*.45,m*.5); if(mx-mn<max(.03,mx*.1)) return sharp;
+      vec3 fxaa(vec2 u){ vec3 m=S(u); float M=lum(m), a=lum(S(u+vec2(-1,-1)*uPx)), b=lum(S(u+vec2(1,-1)*uPx)), c=lum(S(u+vec2(-1,1)*uPx)), d=lum(S(u+vec2(1,1)*uPx)); float mn=min(M,min(min(a,b),min(c,d))), mx=max(M,max(max(a,b),max(c,d))); 
+#ifdef LITE
+        vec3 sharp=m;
+#else
+        vec3 sharp=max(m+(m-S(u+vec2(1,0)*uPx)*.25-S(u-vec2(1,0)*uPx)*.25-S(u+vec2(0,1)*uPx)*.25-S(u-vec2(0,1)*uPx)*.25)*.45,m*.5);
+#endif
+        if(mx-mn<max(.03,mx*.1)) return sharp;
         vec2 g=vec2(-((a+b)-(c+d)),(a+c)-(b+d)); float r=max((a+b+c+d)*.03,.008); g=clamp(g/(min(abs(g.x),abs(g.y))+r),-6.,6.)*uPx; vec3 p=.5*(S(u-g/6.)+S(u+g/6.)); vec3 q=p*.5+.25*(S(u-g*.5)+S(u+g*.5)); float l=lum(q); return (l<mn||l>mx)?p:q; }
       void main(){
         vec2 c=vUv-.5; float r2=dot(c*vec2(1.,.55),c*vec2(1.,.55)); vec2 u=.5+c*(1.-.035*(.25-r2)+.0*uBoost); // slight horizontal barrel, like a scope lens
         u+=uWet*.0032*vec2(sin(vUv.y*21.+uTime*2.6),cos(vUv.x*16.+uTime*2.1)); // refraction wobble under water
         if(uDrip>.01){ vec2 g=vec2(vUv.x*2.6,vUv.y*.4+uTime*.3); float n=texture(uNoiseTex,g).r, m=texture(uNoiseTex,g*1.7+.31).r; u+=smoothstep(.46,.75,n)*vec2(m-.5,-.25)*.10*uDrip; } // sea water running off the lens
-        vec2 ca=c*r2*vec2(.008,.002)*(1.+uBoost*1.2); vec3 col=fxaa(u); col.r=mix(col.r,S(u+ca).r,step(.02,r2)); col.b=mix(col.b,S(u-ca).b,step(.02,r2));
+        vec2 ca=c*r2*vec2(.008,.002)*(1.+uBoost*1.2); vec3 col=fxaa(u);
+#ifndef LITE
+        col.r=mix(col.r,S(u+ca).r,step(.02,r2)); col.b=mix(col.b,S(u-ca).b,step(.02,r2));
+#endif
         if(uBoost>.01){ vec3 b=vec3(0); for(int i=1;i<=5;i++) b+=S(u-c*r2*float(i)*.028*uBoost); col=mix(col,b/5.,smoothstep(.08,.32,r2)*.55); }
         vec3 bl=textureLod(tBloom,u,0.).rgb; col=mix(col,bl*.30,.08);
         vec3 ray=textureLod(tRays,u,0.).r*uSunColor*uRay; col+=ray;
         vec3 st=textureLod(tStreak,u,0.).rgb/uExp; float sl=dot(st,vec3(.3,.5,.2)); col+=mix(st,sl*vec3(.35,.62,1.35),.8)*.34;
         // oval ghosts, mirrored through the centre
+#ifndef LITE
         vec3 gh=vec3(0); vec2 m=.5-c; for(int i=0;i<4;i++){ float k=float[4](.45,.8,-.35,1.35)[i]; vec2 q=.5-c*k; vec3 g=textureLod(tStreak,q,0.).rgb/uExp; gh+=g*vec3[4](vec3(.2,.5,1.),vec3(.9,.35,.2),vec3(.2,.8,.6),vec3(.5,.3,1.))[i]*smoothstep(.55,.1,length(q-.5)); } col+=gh*.018;
+#endif
         col*=uExp*uIris; col*=1.-.32*smoothstep(.16,.7,dot(c*vec2(.95,.85),c*vec2(.95,.85))*2.);
         col=aces(col*1.3); float g=dot(col,vec3(.25,.6,.15)); col=mix(vec3(g),col,1.22); col=mix(col,col*vec3(.94,1.0,1.06),(1.-g)*.55); col=mix(col,col*vec3(1.04,1.0,.95),g*.5);
         col=mix(col,vec3(.55,.02,.01)*(g+.15),uHurt*smoothstep(.05,.4,r2)); col=pow(max(col,0.),vec3(1./2.2));
@@ -69,17 +81,17 @@ export class Pipeline {
       { tScene: { value: null }, tBloom: { value: null }, tStreak: { value: null }, tRays: { value: null }, uExp: this.exposure, uHurt: this.fxParams.hurt, uBars: this.fxParams.bars, uBoost: this.fxParams.boost, uWet: this.fxParams.wet, uDrip: this.fxParams.drip, uFade: this.fxParams.fade, uAsp: { value: 1 }, uRay: { value: 0 }, uIris: { value: 1 }, uPx: { value: new THREE.Vector2() }, uSun: { value: new THREE.Vector2() } });
   }
 
-  setQuality(name) { this.q = QUALITY[name]; this.qName = name; this.dyn = 1; this.trial = null; this.cool = 2; this.dirty = true; }
+  setQuality(name) { this.q = QUALITY[name]; this.qName = name; this.dyn = this.q.lite ? 0.8 : 1; this.level = 0; this.trial = null; this.cool = 2; this.dirty = true; setLite(!!this.q.lite); }
 
   resize() {
     const R = this.renderer, cw = Math.max(320, window.innerWidth), ch = Math.max(200, window.innerHeight), dpr = Math.min(window.devicePixelRatio, this.touch ? clamp(1500 / Math.max(cw, ch), this.q.dpr, 2) : this.q.dpr); // small dense screens need more than one pixel per point
-    R.setPixelRatio(dpr); R.setSize(cw, ch, false);
-    const w = Math.round(cw * dpr * this.q.scale * this.dyn), h = Math.round(ch * dpr * this.q.scale * this.dyn);
+    const L = !!this.q.lite, f = L ? Math.min(1, 960 / Math.max(cw, ch)) * this.dyn : dpr * this.q.scale * this.dyn, w = Math.round(cw * f), h = Math.round(ch * f);
+    if (L) { R.setPixelRatio(1); R.setSize(w, h, false); } else { R.setPixelRatio(dpr); R.setSize(cw, ch, false); } // Lite lets the screen do the final enlargement
     this.size = [w, h, cw, ch]; ['opaque', 'main', 'r0', 'r1', 's0', 's1'].forEach((k) => this[k]?.dispose()); this.mips?.forEach((m) => m.dispose());
     const depth = new THREE.DepthTexture(w, h, THREE.UnsignedIntType);
     this.opaque = target(w, h, { depthBuffer: true, depthTexture: depth, samples: this.q.msaa || 0 });
     this.main = target(w, h, { depthBuffer: true });
-    this.mips = [2, 4, 8, 16, 32, 64].map((d) => target(w / d, h / d));
+    this.mips = (L ? [4, 8, 16, 32] : [2, 4, 8, 16, 32, 64]).map((d) => target(w / d, h / d));
     this.r0 = target(w / 4, h / 4); this.r1 = target(w / 4, h / 4);
     this.s0 = target(w / 8, h / 4); this.s1 = target(w / 8, h / 4);
     this.clouds?.resize(w / this.q.cloudDiv, h / this.q.cloudDiv);
@@ -89,6 +101,10 @@ export class Pipeline {
   /** Keep the frame rate playable by scaling the internal resolution. */
   adapt(dt) {
     this.ms += (clamp(dt * 1000, 1, 100) - this.ms) * 0.05; if (!this.auto || (this.cool -= dt) > 0) return;
+    if (this.q.lite) { // phones: first fewer pixels, then less scenery; a steady 30 (battery saver) is left alone
+      const slow = this.ms > 36; if (this.ms > 23 && this.dyn > (slow ? 0.56 : 0.76)) { this.dyn = Math.max(0.55, this.dyn * (slow ? 0.82 : 0.92)); this.dirty = true; this.cool = 1.5; this.calm = 0; } else if (slow && this.level < 2) { this.level++; this.cool = 2.5; this.calm = 0; }
+      else if (this.ms < 17.6 && (this.calm = (this.calm || 0) + 1) > (this.fell || 1)) { this.calm = 0; if (this.level) { this.level--; this.fell = 6; } else if (this.dyn < 1) { this.dyn = Math.min(1, this.dyn * 1.1); this.dirty = true; this.fell = (this.fell || 1) + 1; } this.cool = 4; } else this.cool = 1; return;
+    }
     if (this.trial && this.ms > this.trial.ms * 0.93) { // fewer pixels did not help: a frame cap or the CPU is the limit, so keep the image sharp
       if (++this.trial.n >= 2) { this.dyn = this.trial.dyn; this.dirty = true; this.trial = null; this.cool = 45; return; }
     } else this.trial = null;
@@ -101,19 +117,19 @@ export class Pipeline {
     const R = this.renderer; R.info.reset(); this.frame++;
     R.setRenderTarget(this.opaque); R.clear(); R.render(scene, camera);
     pass(R, this.resolve, this.main); R.setRenderTarget(this.main); R.clearDepth(); R.render(water, camera);
-    clouds.render(this.frame); if (!shared.uUnder.value) pass(R, clouds.composite, this.main); R.setRenderTarget(this.main); R.render(fx, camera);
+    const lite = device.lite, veil = !(lite && (this.level > 1 || shared.uUnder.value)); if (veil) clouds.render(this.frame); else clouds.clear(); if (veil && !shared.uUnder.value) pass(R, clouds.composite, this.main); R.setRenderTarget(this.main); R.render(fx, camera);
     // sun in screen space
     const s = new THREE.Vector4().copy(shared.uSunDir.value).multiplyScalar(1e5).add(shared.uCam.value); s.w = 1; s.applyMatrix4(shared.uViewProj.value);
     const on = s.w > 0, sx = s.x / s.w * 0.5 + 0.5, sy = s.y / s.w * 0.5 + 0.5, off = Math.max(Math.abs(sx - 0.5), Math.abs(sy - 0.5));
     const ray = on ? clamp(1.5 - off * 1.1, 0, 1) : 0; const u = this.final.uniforms;
     if (ray > 0) {
       this.radial.uniforms.uSun.value.set(sx, sy); pass(R, this.mask, this.r0);
-      for (const l of [0.75, 0.75 / 9]) { this.radial.uniforms.uLen.value = l; this.radial.uniforms.t.value = this.r0.texture; pass(R, this.radial, this.r1); [this.r0, this.r1] = [this.r1, this.r0]; }
+      for (const l of lite ? [0.75] : [0.75, 0.75 / 9]) { this.radial.uniforms.uLen.value = l; this.radial.uniforms.t.value = this.r0.texture; pass(R, this.radial, this.r1); [this.r0, this.r1] = [this.r1, this.r0]; }
     }
     let src = this.main; const d = this.down.uniforms;
     this.mips.forEach((m, i) => { d.t.value = src.texture; d.uPx.value.set(1 / src.width, 1 / src.height); d.uFirst.value = i ? 0 : 1; pass(R, this.down, m); src = m; });
     this.bright.uniforms.t.value = this.mips[1].texture; pass(R, this.bright, this.s0);
-    for (const k of [1, 3, 8, 18]) { this.streak.uniforms.t.value = this.s0.texture; this.streak.uniforms.uStep.value = k / this.s0.width; pass(R, this.streak, this.s1); [this.s0, this.s1] = [this.s1, this.s0]; }
+    for (const k of lite ? [2, 12] : [1, 3, 8, 18]) { this.streak.uniforms.t.value = this.s0.texture; this.streak.uniforms.uStep.value = k / this.s0.width; pass(R, this.streak, this.s1); [this.s0, this.s1] = [this.s1, this.s0]; }
     for (let i = this.mips.length - 1; i > 0; i--) { const v = this.up.uniforms; v.t.value = this.mips[i].texture; v.uPx.value.set(1 / this.mips[i].width, 1 / this.mips[i].height); pass(R, this.up, this.mips[i - 1]); }
     u.tScene.value = this.main.texture; u.tBloom.value = this.mips[0].texture; u.tStreak.value = this.s0.texture; u.tRays.value = this.r0.texture; // the lens stops down a little when the sun is in frame
     const stare = on ? clamp(1.25 - off * 1.6, 0, 1) * clamp(shared.uSunDir.value.y * 6, 0, 1) : 0; this.iris = (this.iris ?? 1) + ((1 - 0.42 * stare) - (this.iris ?? 1)) * 0.06; u.uIris.value = this.iris;

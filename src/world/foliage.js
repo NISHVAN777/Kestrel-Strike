@@ -54,10 +54,11 @@ function layer({ rings, seg, n, spacing, inner, seed }) {
 
 export class Foliage {
   constructor() { this.scene = new THREE.Group(); }
-  /** density: 0 off, 1 medium, 2 high */
+  /** density: 0 off, 0.5 phones, 1 medium, 2 high */
   set(density) {
     this.scene.children.slice().forEach((m) => { m.geometry.dispose(); m.material.dispose(); this.scene.remove(m); });
     if (!density) return;
+    if (density < 1) { this.scene.add(layer({ rings: 6, seg: 5, n: 26, spacing: 15, inner: 0, seed: 5 }), layer({ rings: 4, seg: 3, n: 48, spacing: 42, inner: 26 * 15 * 0.42, seed: 5 })); return; }
     const near = density > 1 ? 72 : 48, far = density > 1 ? 210 : 132;
     this.scene.add(layer({ rings: 8, seg: 7, n: near, spacing: 13, inner: 0, seed: 5 }));
     this.scene.add(layer({ rings: 4, seg: 4, n: far, spacing: density > 1 ? 23 : 28, inner: near * 13 * 0.42, seed: 5 }));

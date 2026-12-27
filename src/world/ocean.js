@@ -1,7 +1,7 @@
 import * as THREE from 'three';
-import { shared, material, passMaterial, pass, target, rng } from '../core/gfx.js';
+import { shared, device, material, passMaterial, pass, target, rng } from '../core/gfx.js';
 
-const N = 256, SIZES = [680, 83], CUT = 0.42; // two cascades: long swell and chop
+const N = device.phone ? 128 : 256, SIZES = [680, 83], CUT = 0.42; // two cascades: long swell and chop
 
 /** JONSWAP spectrum with directional spreading, evolved and inverse-FFT'd on the GPU every frame. */
 export class Ocean {
@@ -28,7 +28,7 @@ export class Ocean {
     // (height + i*Dx) lives in xy, Dz in z
     this.toDisp = passMaterial(/* glsl */ `${two} uniform sampler2D t0,t2;
       // A physically impossible sample (seen once in a while from the driver) is replaced by its neighbours.
-      vec4 safe(sampler2D t, ivec2 p, float lim){ vec4 v=texelFetch(t,p,0); if(all(lessThan(abs(v),vec4(lim)))) return v; int M=255; vec4 s=texelFetch(t,(p+ivec2(1,0))&M,0)+texelFetch(t,(p+ivec2(M,0))&M,0)+texelFetch(t,(p+ivec2(0,1))&M,0)+texelFetch(t,(p+ivec2(0,M))&M,0); s*=.25; return all(lessThan(abs(s),vec4(lim)))?s:vec4(0); }
+      vec4 safe(sampler2D t, ivec2 p, float lim){ vec4 v=texelFetch(t,p,0); if(all(lessThan(abs(v),vec4(lim)))) return v; int M=${N - 1}; vec4 s=texelFetch(t,(p+ivec2(1,0))&M,0)+texelFetch(t,(p+ivec2(M,0))&M,0)+texelFetch(t,(p+ivec2(0,1))&M,0)+texelFetch(t,(p+ivec2(0,M))&M,0); s*=.25; return all(lessThan(abs(s),vec4(lim)))?s:vec4(0); }
       void main(){ ivec2 p=ivec2(gl_FragCoord.xy); vec4 a=safe(t0,p,9.), b=safe(t2,p,.9); o0=vec4(-a.y*1.15,a.x,-a.z*1.15,1); o1=vec4(-b.y*1.05,b.x,-b.z*1.05,1); }`, { t0: { value: null }, t2: { value: null } });
     this.toSlope = passMaterial(/* glsl */ `${two} uniform sampler2D t0,t1;
       vec4 sl(sampler2D t, float L){ ivec2 p=ivec2(gl_FragCoord.xy); int M=${N - 1}; float e=2.*L/${N}.; vec3 l=texelFetch(t,(p+ivec2(M,0))&M,0).xyz, r=texelFetch(t,(p+ivec2(1,0))&M,0).xyz, d=texelFetch(t,(p+ivec2(0,M))&M,0).xyz, u=texelFetch(t,(p+ivec2(0,1))&M,0).xyz;
@@ -53,8 +53,9 @@ export class Ocean {
     const t = new THREE.DataTexture(d, N, N, THREE.RGBAFormat, THREE.FloatType); t.needsUpdate = true; return t;
   }
 
-  simulate() {
-    const R = this.renderer; pass(R, this.evolve, this.a); // one attachment per cascade
+  /** `rate`: at most this many wave updates per second (0 = every frame). */
+  simulate(rate = 0) {
+    const now = shared.uTime.value; if (rate && now >= this.last && now - this.last < 1 / rate) return; this.last = now; const R = this.renderer; pass(R, this.evolve, this.a); // one attachment per cascade
     let src = this.a, dst = this.b; const u = this.fft.uniforms;
     for (const hz of [true, false]) for (let s = 2; s <= N; s *= 2) { u.uHoriz.value = hz; u.uSub.value = s; u.t0.value = src.textures[0]; u.t2.value = src.textures[1]; pass(R, this.fft, dst); [src, dst] = [dst, src]; }
     this.toDisp.uniforms.t0.value = src.textures[0]; this.toDisp.uniforms.t2.value = src.textures[1];
@@ -63,8 +64,8 @@ export class Ocean {
 
   buildMesh() {
     // Polar grid centred on the camera: ring spacing grows with distance.
-    const seg = 200, rings = 150, pos = [], idx = []; let r = 0;
-    for (let j = 0; j <= rings; j++) { const t = j / rings; r = 1.5 * j + 100000 * Math.pow(t, 7.5); for (let i = 0; i < seg; i++) { const a = i / seg * Math.PI * 2; pos.push(Math.cos(a) * r, r, Math.sin(a) * r); } }
+    const seg = device.phone ? 96 : 200, rings = device.phone ? 100 : 150, pos = [], idx = []; let r = 0;
+    for (let j = 0; j <= rings; j++) { const t = j / rings; r = (device.phone ? 2.4 : 1.5) * j + 100000 * Math.pow(t, 7.5); for (let i = 0; i < seg; i++) { const a = i / seg * Math.PI * 2; pos.push(Math.cos(a) * r, r, Math.sin(a) * r); } }
     for (let j = 0; j < rings; j++) for (let i = 0; i < seg; i++) { const a = j * seg + i, b = j * seg + (i + 1) % seg; idx.push(a, b, a + seg, b, b + seg, a + seg); }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx);
     this.ssrSteps = { value: 26 };
@@ -91,7 +92,12 @@ export class Ocean {
         void main(){
           vec2 uv=gl_FragCoord.xy/uRes; float dz=textureLod(uDepthTex,uv,0.).r; float zo=linDepth(dz), zw=1./gl_FragCoord.w; if(zo<zw) discard;
           vec3 V=normalize(uCam-vW); float dist=length(uCam-vW);
-          vec4 s0=texture(uS0,vB/${SIZES[0]}.), s1=texture(uS1,vB/${SIZES[1]}.), s2=texture(uS1,vB.yx/23.7+.37), s3=texture(uS0,vB.yx/3170.+.21);
+          vec4 s0=texture(uS0,vB/${SIZES[0]}.), s1=texture(uS1,vB/${SIZES[1]}.);
+#ifdef LITE
+          vec4 s2=s1.yxzw, s3=vec4(0);
+#else
+          vec4 s2=texture(uS1,vB.yx/23.7+.37), s3=texture(uS0,vB.yx/3170.+.21);
+#endif
           float f1=smoothstep(5000.,300.,dist), f2=smoothstep(900.,40.,dist);
           vec2 sl=s0.xy+s1.xy*mix(.35,1.,f1)+s2.xy*.45*f2+s3.xy*.35; float bed=heightAt(vB); float calm=mix(.35,1.,smoothstep(0.,-22.,bed)); sl*=calm;
           if(uUnder>.5){ // seen from below: a bright window straight up, total internal reflection around it

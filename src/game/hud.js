@@ -8,7 +8,7 @@ const v = new THREE.Vector3(), w = new THREE.Vector3();
 /** Flight symbology on a 2D canvas over the 3D view. */
 export class HUD {
   constructor(canvas) { this.c = canvas; this.g = canvas.getContext('2d'); this.on = true; this.touch = false; this.inset = [0, 0, 0, 0]; }
-  resize() { const d = Math.min(devicePixelRatio, 1.5); this.d = d; this.w = innerWidth; this.h = innerHeight; this.c.width = this.w * d; this.c.height = this.h * d; const c = getComputedStyle(document.querySelector('#touch')); this.inset = this.touch ? [c.paddingTop, c.paddingRight, c.paddingBottom, c.paddingLeft].map((v) => parseFloat(v) || 0) : [0, 0, 0, 0]; } // keep clear of notches
+  resize() { const d = Math.min(devicePixelRatio, this.touch ? 1.25 : 1.5); this.d = d; this.w = innerWidth; this.h = innerHeight; this.c.width = this.w * d; this.c.height = this.h * d; const c = getComputedStyle(document.querySelector('#touch')); this.inset = this.touch ? [c.paddingTop, c.paddingRight, c.paddingBottom, c.paddingLeft].map((v) => parseFloat(v) || 0) : [0, 0, 0, 0]; } // keep clear of notches
   proj(p) { v.copy(p).project(this.cam); w.copy(p).applyMatrix4(this.cam.matrixWorldInverse); return { x: (v.x * 0.5 + 0.5) * this.w, y: (0.5 - v.y * 0.5) * this.h, ok: w.z < 0, on: w.z < 0 && Math.abs(v.x) < 0.94 && Math.abs(v.y) < 0.9 }; }
   text(s, x, y, size = 13, color = INK, align = 'left', weight = 400) { const g = this.g; g.font = `${weight} ${size}px "B612 Mono",monospace`; g.textAlign = align; g.fillStyle = color; g.fillText(s, x, y); }
   line(color, width, ...pts) { const g = this.g; g.strokeStyle = color; g.lineWidth = width; g.beginPath(); for (let i = 0; i < pts.length; i += 2) (i ? g.lineTo(pts[i], pts[i + 1]) : g.moveTo(pts[i], pts[i + 1])); g.stroke(); }
