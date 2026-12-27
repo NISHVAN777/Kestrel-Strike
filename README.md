@@ -4,7 +4,9 @@ A browser fighter-jet game. Everything (terrain, city, jets, textures, sound) is
 
 ## Play
 
-Open `dist/index.html` in Chrome or Edge. It is one self-contained file and needs no server or internet connection.
+**Play online: https://nishvan777.github.io/Kestrel-Strike/** (Chrome or Edge on a computer with a mouse and keyboard).
+
+To play offline, run `npm install` and `npm run build`, then open `dist/index.html`. It is one self-contained file and needs no server or internet connection.
 
 ## Develop
 
@@ -39,4 +41,6 @@ Add `#debug` to the URL of a build to expose `window.__game` for testing.
 ## Branches
 
 `main` holds releases, `develop` integrates, and each area was built on its own branch:
-`feature/world`, `feature/rendering`, `feature/aircraft`, `feature/gameplay`, `feature/sea-dive`, `feature/living-world`.
+`feature/world`, `feature/rendering`, `feature/aircraft`, `feature/gameplay`, `feature/sea-dive`, `feature/living-world`, `feature/deploy`.
+
+Every push to `main` is built and published to GitHub Pages by `.github/workflows/deploy.yml`.
