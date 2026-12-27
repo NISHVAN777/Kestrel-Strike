@@ -1,0 +1,37 @@
+# Kestrel Strike
+
+A browser fighter-jet game. Everything (terrain, city, jets, textures, sound) is generated in code; there are no asset files.
+
+## Play
+
+Open `dist/index.html` in Chrome or Edge. It is one self-contained file and needs no server or internet connection.
+
+## Develop
+
+    npm install
+    npm run dev      # http://localhost:5178
+    npm run build    # writes dist/index.html
+    npm run preview  # http://localhost:5179
+
+Add `#debug` to the URL of a build to expose `window.__game` for testing.
+
+## Where things are
+
+| Feature | File |
+| --- | --- |
+| PBR materials and jet | `src/aircraft/model.js`, `src/aircraft/paint.js` |
+| Ridged fractal terrain | `src/world/terrain.js` |
+| Procedural foliage | `src/world/foliage.js` |
+| Particle simulation (GPU) | `src/fx/particles.js` |
+| Procedural city | `src/world/city.js` |
+| Ocean spectrum (JONSWAP + FFT), screen-space reflections | `src/world/ocean.js` |
+| Ray-marched vapor and afterburner | `src/fx/vapor.js` |
+| Volumetric clouds | `src/world/clouds.js` |
+| God rays, bloom, anamorphic lens | `src/post/pipeline.js` |
+| Flight, AI, weapons, camera | `src/game/craft.js`, `src/game/game.js` |
+| Branching mission | `src/game/story.js` |
+
+## Branches
+
+`main` holds releases, `develop` integrates, and each area was built on its own branch:
+`feature/world`, `feature/rendering`, `feature/aircraft`, `feature/gameplay`.

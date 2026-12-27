@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Kestrel Strike</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%23161b1f'/%3E%3Cpath d='M2 10l15 7 13-9-12 14zM9 19l8 2v7z' fill='%23ff5a26'/%3E%3C/svg%3E">
+</head>
+<body>
+<canvas id="view" aria-label="3D flight view"></canvas>
+<canvas id="hud" aria-hidden="true"></canvas>
+
+<section id="menu" class="panel" hidden>
+  <h1>Kestrel<br>Strike</h1>
+  <p class="lede">A raid is crossing the ridge. Hold the bay.</p>
+  <nav>
+    <button class="go" data-act="mission">Fly the mission</button>
+    <button data-act="endless">Endless waves</button>
+    <button data-act="free">Free flight</button>
+    <button data-act="controls">Controls</button>
+  </nav>
+  <div class="opts">
+    <span>Light</span><div class="opt opt-time"></div>
+    <span>Graphics</span><div class="opt opt-quality"></div>
+  </div>
+  <dl id="controls" hidden>
+    <div><dt>Mouse</dt><dd>Point where to fly</dd></div>
+    <div><dt>Arrows, A D</dt><dd>Direct pitch and roll</dd></div>
+    <div><dt>Q E</dt><dd>Rudder</dd></div>
+    <div><dt>W S</dt><dd>Throttle</dd></div>
+    <div><dt>Shift</dt><dd>Afterburner</dd></div>
+    <div><dt>Ctrl or B</dt><dd>Air brake</dd></div>
+    <div><dt>Left click or F</dt><dd>Cannon</dd></div>
+    <div><dt>Right click or Space</dt><dd>Missile (hold a target to lock)</dd></div>
+    <div><dt>X</dt><dd>Flares</dd></div>
+    <div><dt>T</dt><dd>Next target</dd></div>
+    <div><dt>C, V</dt><dd>Change view, look back</dd></div>
+    <div><dt>1 2</dt><dd>Answer the radio</dd></div>
+    <div><dt>H, M, P</dt><dd>Hide HUD, mute, pause</dd></div>
+    <div><dt>Gamepad</dt><dd>Sticks, triggers and buttons work too</dd></div>
+  </dl>
+</section>
+
+<section id="pause" class="panel" hidden>
+  <h2>Paused</h2>
+  <nav>
+    <button class="go" id="resume" data-act="resume">Resume</button>
+    <button data-act="restart">Restart</button>
+    <button data-act="menu">Main menu</button>
+  </nav>
+  <div class="opts"><span>Light</span><div class="opt opt-time"></div><span>Graphics</span><div class="opt opt-quality"></div></div>
+</section>
+
+<section id="end" class="panel" hidden>
+  <h2 id="end-title"></h2>
+  <p class="lede" id="end-text"></p>
+  <dl id="end-stats"></dl>
+  <nav>
+    <button class="go" data-act="restart">Fly again</button>
+    <button id="end-continue" data-act="continue">Continue in endless waves</button>
+    <button data-act="menu">Main menu</button>
+  </nav>
+</section>
+
+<div id="comms" aria-live="polite">
+  <div id="radio" hidden><b id="radio-who"></b><span id="radio-text"></span></div>
+  <div id="choice" hidden></div>
+</div>
+<div id="hint" hidden><kbd>Mouse</kbd> steer <kbd>Shift</kbd> afterburner <kbd>Click</kbd> cannon <kbd>Space</kbd> missile <kbd>X</kbd> flares</div>
+
+<div id="loading"><h1>Kestrel<br>Strike</h1><div class="track"><i id="load-bar"></i></div><p id="load-text">Loading</p></div>
+<script type="module" src="/src/main.js"></script>
+</body>
+</html>
