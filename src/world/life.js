@@ -95,7 +95,7 @@ export class Life {
   }
   /** Drive every car, but hand the GPU only those near the camera. */
   drive(cam) {
-    const t = shared.uTime.value, A = this.carA.array, REACH = device.lite ? 550 : FAR, R2 = REACH * REACH; let n = 0; const near = cam.y < 1500 && Math.hypot(cam.x - CITY.x, cam.z - CITY.z) < 3300; if (near) for (const k of this.cars) {
+    const t = shared.uTime.value, A = this.carA.array, REACH = !device.lite ? FAR : shared.uRich.value ? 850 : 550, R2 = REACH * REACH; let n = 0; const near = cam.y < 1500 && Math.hypot(cam.x - CITY.x, cam.z - CITY.z) < 3300; if (near) for (const k of this.cars) {
       const back = k.q > 1 ? -1 : 1, z = k.q & 1, side = CITY[z ? 'x' : 'z'] + k.c - cam[z ? 'x' : 'z']; if (side > REACH || side < -REACH) continue; const s = ((k.s + back * k.v * t + k.L) % (2 * k.L) + 2 * k.L) % (2 * k.L) - k.L, x = CITY.x + (z ? k.c - back * k.lane : s), y = CITY.z + (z ? s : k.c + back * k.lane), dx = x - cam.x, dz = y - cam.z; if (dx * dx + dz * dz + cam.y * cam.y > R2) continue; if (n < CARMAX) { A[n * 4] = x; A[n * 4 + 1] = y; A[n * 4 + 2] = k.q; A[n * 4 + 3] = k.seed; n++; } }
     this.carMesh.geometry.instanceCount = n; this.carMesh.visible = n > 0; if (n) { this.carA.clearUpdateRanges(); this.carA.addUpdateRange(0, n * 4); this.carA.needsUpdate = true; }
   }
