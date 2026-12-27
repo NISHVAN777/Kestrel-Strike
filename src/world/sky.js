@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { shared, passMaterial, pass, target, lerp, smooth, clamp } from '../core/gfx.js';
+import { shared, device, passMaterial, pass, target, lerp, smooth, clamp } from '../core/gfx.js';
 
 // Rayleigh + Mie + ozone single scattering, baked to an equirect map that lights the whole world.
 const ATMO = /* glsl */ `
@@ -53,7 +53,7 @@ export class Sky {
   /** Advance the running day. The costly parts take turns, so no single frame carries them all. */
   tick(dt) {
     if (!this.live) return null; const n = this.sun.y < -0.1; this.hour = (this.hour + dt * (n ? 0.1 : 0.05)) % 24; const t = sunAt(this.hour); this.light(t);
-    const k = this.frame++ % 36; if (k === 0) this.bake(); else if (k === 3) this.ambient(true); else if (k === 6) this.environment(); if (k === 0 || k === 3 || k === 6) this.renderer.setRenderTarget(null);
+    const k = this.frame++ % (device.lite ? 120 : 36); if (k === 0) this.bake(); else if (k === 3) this.ambient(true); else if (k === 6) this.environment(); if (k === 0 || k === 3 || k === 6) this.renderer.setRenderTarget(null);
     const a = shared.uAmbSky.value, f = Math.min(1, dt * 2.5); a.x += (this.amb[0] - a.x) * f; a.y += (this.amb[1] - a.y) * f; a.z += (this.amb[2] - a.z) * f; this.bounce(); return t;
   }
   bake() { // moonlight reaches the air before the moon takes over as the key light

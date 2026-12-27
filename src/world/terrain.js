@@ -1,8 +1,8 @@
 import * as THREE from 'three';
 import { WORLD, CITY } from '../core/glsl.js';
-import { shared, material, passMaterial, pass, target, clamp } from '../core/gfx.js';
+import { shared, device, material, passMaterial, pass, target, clamp } from '../core/gfx.js';
 
-const RES = 2048, LEAF = 512, GRID = 32, K = 2.3, MAXN = 700;
+const RES = 2048, LEAF = 512, GRID = 32, DETAIL = { value: 2.3 }, MAXN = 700;
 
 // Ridged multifractal mountains over a domain-warped island mask, with a flat bay for the city.
 const HEIGHT = /* glsl */ `
@@ -68,19 +68,32 @@ void main(){
   float dist = length(vW-uCam); vec2 p = vW.xz; float h = vW.y;
   vec4 land = texture(uLandTex, p/WORLD+.5); vec3 N; N.xz = land.xy*2.-1.; N.y = sqrt(max(.03,1.-dot(N.xz,N.xz)));
   float near = smoothstep(2600.,200.,dist), mid = smoothstep(14000.,2500.,dist);
-  vec4 a = tex(p/1900.), b = tex(p/260.), c = tex(p/41.), d = tex(p/7.3);
+  vec4 a = tex(p/1900.), b = tex(p/260.), c = tex(p/41.);
+#ifdef LITE
+  vec4 d = c;
+#else
+  vec4 d = tex(p/7.3);
+#endif
   float steep = 1.-N.y; float n = a.r*.5+b.r*.35+c.r*.15;
   // triplanar rock
   vec3 w = pow(abs(N),vec3(4.)); w/=w.x+w.y+w.z;
+#ifdef LITE
+  vec4 rk = mix(tex(p/120.), tex(vec2(p.x+p.y,h)/120.), smoothstep(.3,.7,w.x+w.z)), rk2 = c;
+#else
   vec4 rk = tex(vW.zy/120.)*w.x + tex(p/120.)*w.y + tex(vW.xy/120.)*w.z;
   vec4 rk2 = tex(vW.zy/23.)*w.x + tex(p/23.)*w.y + tex(vW.xy/23.)*w.z;
+#endif
   float rockN = mix(rk.g, rk.g*.55+rk2.g*.45, mid);
   // micro normals from the noise gradients
   vec2 g = (b.ba-.5)*.55*mid + (c.ba-.5)*.6*near + (d.ba-.5)*.4*smoothstep(500.,60.,dist);
   float rocky = smoothstep(.20,.34,steep+(n-.5)*.16);
   vec2 rg = ((rk.ba-.5)*2.4*mid + (rk2.ba-.5)*1.5*near);
   N = normalize(N + vec3(mix(g.x,rg.x,rocky), 0., mix(g.y,rg.y,rocky)));
+#ifdef LITE
+  float strata = a.r;
+#else
   float strata = tex(vec2(h/330.+a.r*.9+b.r*.12, a.g*.4)).r;
+#endif
   vec3 rock = mix(vec3(.10,.092,.09), vec3(.40,.35,.30), clamp(rockN*1.25-.12,0.,1.)); rock *= .72+.5*strata; rock *= .6+.7*a.g;
   vec3 grass = mix(vec3(.052,.082,.022), vec3(.15,.145,.05), smoothstep(.35,.7,n)); grass = mix(grass, vec3(.17,.145,.075), smoothstep(500.,1200.,h+n*200.)*.75);
   vec3 col = mix(grass, rock, rocky); float rough = .92;
@@ -98,7 +111,9 @@ void main(){
   float ao = land.w*mix(1.,.6+.6*rockN,rocky*.8);
   vec3 V = normalize(uCam-vW); float nl = max(dot(N,uSunDir),0.);
   vec3 lit = col*(nl*sh*uSunColor/PI*1.1 + ao*mix(uAmbGround,uAmbSky,N.y*.5+.5)+blastLight(vW,N));
+#ifndef LITE
   lit += uSunColor*sh*ggx(N,V,uSunDir,max(rough,.25),.03)*mix(.35,1.,snow+wet);
+#endif
   lit += snow*.12*ao*uAmbSky*vec3(.5,.75,1.);
   lit += em*vec3(1.,.62,.27)*(.15+.85*uNight);
   o = vec4(lit,1.);
@@ -126,7 +141,7 @@ export class Terrain {
     this.h = new Float32Array(RES * RES); const strip = new Float32Array(RES * 256 * 4);
     for (let y = 0; y < RES; y += 256) { this.renderer.readRenderTargetPixels(full, 0, y, RES, 256, strip); for (let i = 0; i < RES * 256; i++) this.h[y * RES + i] = strip[i * 4]; }
     full.dispose();
-    let t; if (shared.floatLinear) t = new THREE.DataTexture(this.h, RES, RES, THREE.RedFormat, THREE.FloatType);
+    let t; if (device.floatLinear) t = new THREE.DataTexture(this.h, RES, RES, THREE.RedFormat, THREE.FloatType);
     else { // many phones cannot filter 32-bit textures: split each height into two 16-bit parts that filter exactly and add up in the shader
       const d = new Uint16Array(RES * RES * 2), half = THREE.DataUtils.toHalfFloat; for (let i = 0; i < this.h.length; i++) { const c = Math.round(this.h[i] / 4) * 4; d[i * 2] = half(c); d[i * 2 + 1] = half(this.h[i] - c); }
       t = new THREE.DataTexture(d, RES, RES, THREE.RGFormat, THREE.HalfFloatType);
@@ -152,8 +167,8 @@ export class Terrain {
   }
   bakeLight() { this.row = 0; this.bake.uniforms.uL.value.copy(shared.uSunDir.value); pass(this.renderer, this.bake, this.landRT); shared.uLandTex.value = this.landRT.texture; }
   /** While the sun moves, re-bake one strip per frame into a spare map and swap when it is complete. */
-  bakeStrip() {
-    this.spare ||= target(RES, RES, { type: THREE.UnsignedByteType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, anisotropy: 4 }); const rt = this.spare, n = 32; if (!this.row) this.bake.uniforms.uL.value.copy(shared.uSunDir.value);
+  bakeStrip(n = 32) {
+    this.spare ||= target(RES, RES, { type: THREE.UnsignedByteType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, anisotropy: 4 }); const rt = this.spare; if (!this.row) this.bake.uniforms.uL.value.copy(shared.uSunDir.value);
     const last = this.row + n >= RES; rt.scissorTest = true; rt.scissor.set(0, this.row, RES, n); rt.texture.generateMipmaps = last; pass(this.renderer, this.bake, rt); this.row += n; if (last) { this.row = 0; rt.scissorTest = false; [this.landRT, this.spare] = [rt, this.landRT]; shared.uLandTex.value = rt.texture; }
   }
 
@@ -165,10 +180,10 @@ export class Terrain {
     this.inst = new THREE.InstancedBufferAttribute(new Float32Array(MAXN * 3), 3).setUsage(THREE.DynamicDrawUsage); g.setAttribute('iNode', this.inst);
     this.cityMap = { value: null };
     this.mat = material({
-      uniforms: { uCityMap: this.cityMap },
-      vert: /* glsl */ `in vec3 iNode; out vec3 vW;
+      uniforms: { uCityMap: this.cityMap, uDetail: DETAIL },
+      vert: /* glsl */ `in vec3 iNode; out vec3 vW; uniform float uDetail;
         void main(){ vec2 g=position.xz; vec2 xz=iNode.xy+g*iNode.z; float s=iNode.z;
-          float d=length(vec3(xz.x-uCam.x, uCam.y*.7, xz.y-uCam.z)); float m=smoothstep(1.45,1.9,d/(s*${K.toFixed(2)}));
+          float d=length(vec3(xz.x-uCam.x, uCam.y*.7, xz.y-uCam.z)); float m=smoothstep(1.45,1.9,d/(s*uDetail));
           if(s>${WORLD / 2 - 1}.) m=0.;
           g -= fract(g*${GRID / 2}.)*${(2 / GRID).toFixed(6)}*m; xz=iNode.xy+g*s;
           vW=vec3(xz.x,heightAt(xz),xz.y); gl_Position=projectionMatrix*viewMatrix*vec4(vW,1.); }`,
@@ -181,7 +196,7 @@ export class Terrain {
   /** CDLOD quadtree selection: finer patches near the camera, frustum and sea-floor culled. */
   update(cam) {
     this.frustum.setFromProjectionMatrix(shared.uViewProj.value);
-    let n = 0; const a = this.inst.array, cx = cam.x, cy = cam.y * 0.7, cz = cam.z, L = this.pyr.length - 1;
+    let n = 0; const a = this.inst.array, cx = cam.x, cy = cam.y * 0.7, cz = cam.z, L = this.pyr.length - 1, K = DETAIL.value = device.lite ? 1.35 : 2.3;
     const visit = (lv, i, j) => {
       const size = LEAF * (1 << lv), side = 1 << (L - lv), top = this.pyr[lv][j * side + i];
       if (top < -45) return;
