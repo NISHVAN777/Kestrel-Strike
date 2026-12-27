@@ -17,6 +17,11 @@ To play offline, run `npm install` and `npm run build`, then open `dist/index.ht
 
 Add `#debug` to the URL of a build to expose `window.__game` for testing.
 
+## Deploy
+
+- **GitHub Pages:** every push to `main` is built and published by `.github/workflows/deploy.yml`.
+- **Fly.io (optional):** `fly.toml`, `Dockerfile` and `nginx.conf` are ready. In the Fly.io dashboard choose to launch an app from GitHub and pick this repository, or run `fly launch --copy-config` here. Fly.io may charge for usage.
+
 ## Where things are
 
 | Feature | File |
@@ -41,6 +46,4 @@ Add `#debug` to the URL of a build to expose `window.__game` for testing.
 ## Branches
 
 `main` holds releases, `develop` integrates, and each area was built on its own branch:
-`feature/world`, `feature/rendering`, `feature/aircraft`, `feature/gameplay`, `feature/sea-dive`, `feature/living-world`, `feature/deploy`.
-
-Every push to `main` is built and published to GitHub Pages by `.github/workflows/deploy.yml`.
+`feature/world`, `feature/rendering`, `feature/aircraft`, `feature/gameplay`, `feature/sea-dive`, `feature/living-world`, `feature/deploy`, `feature/fly`.
