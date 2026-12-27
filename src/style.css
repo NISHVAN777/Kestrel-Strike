@@ -103,6 +103,7 @@ body.touch .panel { scrollbar-width: none; }
   body.touch h1 { font-size: 46px; line-height: .9; } body.touch h1 br { display: none; } body.touch .lede { margin: 8px 0 10px; font-size: 14px; }
   body.touch nav button { font-size: 25px; min-height: 40px; } body.touch .opts { margin-top: 10px; gap: 0 18px; } body.touch h2 { font-size: 44px; } body.touch #pause nav, body.touch #end nav { margin-top: 10px; }
 }
+@media (orientation: portrait) and (max-width: 385px) { #touch .brake { right: calc(var(--r) + 170px); bottom: calc(var(--b) + 134px); } } /* clear of the stick */
 @media (orientation: portrait) {
   body.touch h1 { font-size: clamp(64px, 24vw, 130px); }
   body.touch #comms { left: 14px; right: 14px; bottom: calc(env(safe-area-inset-bottom, 0px) + 226px); }
