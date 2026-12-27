@@ -17,18 +17,20 @@ void main(){
     vec2 b = st<.5 ? vec2(.24,.26) : vec2(.05,.11); vec2 e=smoothstep(b-fw*.5,b+fw*.5+.001,f)*smoothstep(b-fw*.5,b+fw*.5+.001,1.-f);
     float win=mix((1.-2.*b.x)*(1.-2.*b.y), e.x*e.y, aa); float band = st>.5 && mod(id.y,12.)>10.5 ? 0. : 1.; win*=band;
     vec3 tint = mix(vec3(.05,.09,.12),vec3(.10,.085,.06),step(.65,hr)); tint=mix(tint,vec3(.04,.10,.09),step(.8,hg));
-    vec3 frame = st<.5 ? wall*(.85+.25*texture(uNoiseTex,vec2(u,vL.y)/31.).r) : mix(vec3(.16,.17,.185),vec3(.45,.45,.46),hg);
-    float r=hash12(id+floor(seed*4096.)); float litP=mix(.02,.46,uNight)*(.5+hr); float lit=mix(litP*.5, step(1.-litP,r)*(.35+.65*hash12(id*3.1+9.)), aa);
-    col=mix(frame,tint*.35,win); glass=win; rough=mix(.75,.12+.05*r,win);
-    emis=mix(vec3(1.,.66,.34),vec3(.72,.85,1.),step(.72,fract(r*7.3)))*lit*win*(.12+.95*uNight);
+    // a coarser rhythm of bays and spandrels keeps facades readable from far away
+    vec2 Q=q/vec2(st<.5?5.:6.,st<.5?6.:8.), Fw=fwidth(Q), F2=fract(Q); float ab=clamp(1.5-max(Fw.x,Fw.y)*2.,0.,1.); vec2 pier=smoothstep(vec2(.10,.07)+Fw,vec2(.10,.07)-Fw*.2,F2); float rib=max(pier.x,pier.y*(st<.5?.4:1.))*ab; win*=1.-rib*.9;
+    float pan=hash12(floor(Q)+floor(seed*911.)); vec3 frame = st<.5 ? wall*(.85+.25*texture(uNoiseTex,vec2(u,vL.y)/31.).r) : mix(vec3(.16,.17,.185),vec3(.45,.45,.46),hg);
+    float r=hash12(id+floor(seed*4096.)); float litP=mix(.02,.46,uNight)*(.5+hr); float lit=mix(step(1.-litP*1.2,pan)*.38*ab+litP*.12, step(1.-litP,r)*(.35+.65*hash12(id*3.1+9.)), aa);
+    col=mix(frame,tint*mix(.2,.55,pan),win)*mix(1.,.75+.5*pan,ab*.6); glass=win; rough=mix(.75,.12+.05*r,win);
+    emis=mix(vec3(1.,.66,.34),vec3(.72,.85,1.),step(.72,fract(r*7.3)))*lit*win*(.10+.62*uNight);
     if(vL.y+vS.y*.5<5. && st>.4 && vW.y<14.) emis+=vec3(1.,.72,.42)*.5*uNight*win;
     N=normalize(N+vec3(r-.5,hash12(id+77.)-.5,hash12(id+31.)-.5)*.022*win*aa);
   }
   float low=clamp((vW.y-7.)/70.,0.,1.); float ao=mix(.42,1.,low); float sh=texture(uLandTex,vW.xz/WORLD+.5).z; sh=mix(sh,1.,smoothstep(60.,260.,vW.y))*cloudShadow(vW)*cityShadow(vW+N*7.);
   float nl=max(dot(N,uSunDir),0.); vec3 c=col*(nl*sh*uSunColor/PI+ao*mix(uAmbGround,uAmbSky,N.y*.5+.5));
-  if(glass>0.){ vec3 R=reflect(-V,N); float F=.09+.91*pow(1.-max(dot(N,V),0.),5.); vec3 env=skyColor(R,1.8);
+  if(glass>0.){ vec3 R=reflect(-V,N); float F=(.05+.10*hr)+.8*pow(1.-max(dot(N,V),0.),5.); vec3 env=skyColor(R,1.8);
     // parallax-free city occlusion: reflections near street level see other buildings
-    float occ=smoothstep(-.05,.35,R.y+low*.5); env=mix(vec3(.10,.10,.11)*(uAmbSky+uSunColor*.12),env,occ); c+=env*F*glass*mix(.6,1.,low)+uSunColor*sh*ggx(N,V,uSunDir,rough+.05,.08)*glass; }
+    float occ=smoothstep(-.05,.35,R.y+low*.5); env=mix(vec3(.10,.10,.11)*(uAmbSky+uSunColor*.12),env,occ); c+=env*F*glass*mix(.45,1.,low)*(.7+.6*hash12(vec2(floor(seed*777.),floor(vL.y/31.))))+uSunColor*sh*ggx(N,V,uSunDir,rough+.05,.08)*glass; }
   o=vec4(c+emis*1.3,1.);
 }`;
 
@@ -75,7 +77,7 @@ export class City {
       }
     }
     const cm = new THREE.DataTexture(map, 64, 64, THREE.RedFormat); cm.needsUpdate = true; this.map = cm;
-    const ht = new THREE.DataTexture(H, 512, 512, THREE.RedFormat, THREE.FloatType); ht.minFilter = ht.magFilter = THREE.LinearFilter; ht.needsUpdate = true; shared.uCityH.value = ht;
+    const ht = new THREE.DataTexture(H, 512, 512, THREE.RedFormat, THREE.FloatType); ht.minFilter = ht.magFilter = THREE.LinearFilter; ht.needsUpdate = true; this.heights = H; shared.uCityH.value = ht;
     const mat = material({ vert: VERT, frag: FACADE });
     const inst = (geo, list) => {
       const g = new THREE.InstancedBufferGeometry(); g.index = geo.index; g.setAttribute('position', geo.attributes.position); g.setAttribute('normal', geo.attributes.normal);
@@ -91,6 +93,8 @@ export class City {
     const c = [x - hw, x + hw, z - hd, z + hd, y0, y1];
     for (let j = Math.floor((z - hd) / 128); j <= Math.floor((z + hd) / 128); j++) for (let i = Math.floor((x - hw) / 128); i <= Math.floor((x + hw) / 128); i++) { const k = i * 4096 + j; if (!this.grid.has(k)) this.grid.set(k, []); this.grid.get(k).push(c); }
   }
+  /** Rooftop (or street) height at a world position. */
+  roof(x, z) { const i = ((x - CITY.x) / 4096 + 0.5) * 512 | 0, j = ((z - CITY.z) / 4096 + 0.5) * 512 | 0; return Math.max(CITY.h, this.heights[j * 512 + i] || 0); }
   hit(p, r = 0) {
     const l = this.grid.get(Math.floor(p.x / 128) * 4096 + Math.floor(p.z / 128)); if (!l) return false;
     return l.some((c) => p.x > c[0] - r && p.x < c[1] + r && p.z > c[2] - r && p.z < c[3] + r && p.y > c[4] - r && p.y < c[5] + r);
@@ -114,8 +118,8 @@ export class City {
     const span = (a, ya, b, yb, sag, hang) => {
       for (const s of [-14, 14]) {
         const pts = []; for (let i = 0; i <= 28; i++) { const t = i / 28; pts.push(new THREE.Vector3(a + (b - a) * t, ya + (yb - ya) * t - sag * 4 * t * (1 - t), Z + s)); }
-        g.push(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 56, 0.75, 6).toNonIndexed());
-        if (hang) for (let i = 1; i < 56; i++) { const t = i / 56, x = a + (b - a) * t, y = ya + (yb - ya) * t - sag * 4 * t * (1 - t), d = deck(x); if (y - d > 2) box(0.35, y - d, 0.35, x, (y + d) / 2, Z + s); }
+        g.push(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 56, 1.25, 6).toNonIndexed());
+        if (hang) for (let i = 1; i < 56; i++) { const t = i / 56, x = a + (b - a) * t, y = ya + (yb - ya) * t - sag * 4 * t * (1 - t), d = deck(x); if (y - d > 2) box(0.7, y - d, 0.7, x, (y + d) / 2, Z + s); }
       }
     };
     span(T[0], TOP, T[1], TOP, TOP - D - 8, true); span(X0 + 60, 20, T[0], TOP, 26, true); span(T[1], TOP, X1 - 60, 20, 26, true);

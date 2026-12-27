@@ -9,24 +9,27 @@ export class Ocean {
     this.renderer = renderer; this.scene = new THREE.Scene();
     const f = { type: THREE.FloatType, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter };
     this.casc = SIZES.map((L, c) => ({ L, h0: this.spectrum(L, c) }));
-    this.a = target(N, N, { ...f, count: 4 }); this.b = target(N, N, { ...f, count: 4 });
+    this.a = target(N, N, { ...f, count: 2 }); this.b = target(N, N, { ...f, count: 2 });
     const mip = { count: 2, wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter };
     this.disp = target(N, N, mip); this.slope = target(N, N, { ...mip, anisotropy: 4 });
-    const outs = `layout(location=0) out vec4 o0; layout(location=1) out vec4 o1; layout(location=2) out vec4 o2; layout(location=3) out vec4 o3;`;
+    const outs = `layout(location=0) out vec4 o0; layout(location=1) out vec4 o1;`;
     this.evolve = passMaterial(/* glsl */ `${outs} uniform sampler2D uH0,uH1;
-      void ev(sampler2D s, float L, out vec4 A, out vec4 B){ ivec2 i=ivec2(gl_FragCoord.xy); vec2 n=vec2(i); n-=step(${N / 2}.,n)*${N}.; vec2 k=6.2831853*n/L; float kl=length(k);
-        A=B=vec4(0); if(kl<1e-5) return; vec4 h=texelFetch(s,i,0); float w=sqrt(9.81*kl)*uTime, c=cos(w), q=sin(w);
+      vec4 ev(sampler2D s, float L){ ivec2 i=ivec2(gl_FragCoord.xy); vec2 n=vec2(i); n-=step(${N / 2}.,n)*${N}.; vec2 k=6.2831853*n/L; float kl=length(k);
+        if(kl<1e-5) return vec4(0); vec4 h=texelFetch(s,i,0); float w=sqrt(9.81*kl)*uTime, c=cos(w), q=sin(w);
         vec2 H=vec2(h.x*c-h.y*q,h.x*q+h.y*c)+vec2(h.z*c-h.w*q,-(h.z*q+h.w*c)); vec2 d=k/kl;
-        A=vec4(H*(1.+d.x), d.y*vec2(H.y,-H.x)); }   // (height + i*Dx), Dz
-      void main(){ ev(uH0,${SIZES[0]}.,o0,o1); ev(uH1,${SIZES[1]}.,o2,o3); }`, { uH0: { value: this.casc[0].h0 }, uH1: { value: this.casc[1].h0 } });
-    this.fft = passMaterial(/* glsl */ `${outs} uniform sampler2D t0,t2; uniform float uSub; uniform bool uHoriz;
+        return vec4(H*(1.+d.x), d.y*vec2(H.y,-H.x)); }   // (height + i*Dx), Dz
+      void main(){ o0=ev(uH0,${SIZES[0]}.); o1=ev(uH1,${SIZES[1]}.); }`, { uH0: { value: this.casc[0].h0 }, uH1: { value: this.casc[1].h0 } });
+    this.fft = passMaterial(/* glsl */ `${outs} uniform sampler2D t0,t2; uniform int uSub; uniform bool uHoriz;
       vec4 bf(sampler2D s, ivec2 e, ivec2 o, vec2 t){ vec4 a=texelFetch(s,e,0), b=texelFetch(s,o,0); return a+vec4(t.x*b.x-t.y*b.y,t.x*b.y+t.y*b.x,t.x*b.z-t.y*b.w,t.x*b.w+t.y*b.z); }
-      void main(){ ivec2 p=ivec2(gl_FragCoord.xy); float i=float(uHoriz?p.x:p.y); int e=int(floor(i/uSub)*(uSub*.5)+mod(i,uSub*.5)); int d=e+${N / 2}; float a=6.2831853*i/uSub; vec2 t=vec2(cos(a),sin(a));
-        ivec2 pe=uHoriz?ivec2(e,p.y):ivec2(p.x,e), po=uHoriz?ivec2(d,p.y):ivec2(p.x,d); o0=bf(t0,pe,po,t); o2=bf(t2,pe,po,t); o1=o3=vec4(0); }`,
+      void main(){ ivec2 p=ivec2(gl_FragCoord.xy); int i=uHoriz?p.x:p.y, hs=uSub>>1; int e=(i/uSub)*hs+(i&(hs-1)); int d=e+${N / 2}; float a=6.2831853*float(i&(uSub-1))/float(uSub); vec2 t=vec2(cos(a),sin(a));
+        ivec2 pe=uHoriz?ivec2(e,p.y):ivec2(p.x,e), po=uHoriz?ivec2(d,p.y):ivec2(p.x,d); o0=bf(t0,pe,po,t); o1=bf(t2,pe,po,t); }`,
       { t0: { value: null }, t2: { value: null }, uSub: { value: 2 }, uHoriz: { value: true } });
     const two = `layout(location=0) out vec4 o0; layout(location=1) out vec4 o1;`;
     // (height + i*Dx) lives in xy, Dz in z
-    this.toDisp = passMaterial(/* glsl */ `${two} uniform sampler2D t0,t2; void main(){ ivec2 p=ivec2(gl_FragCoord.xy); vec4 a=texelFetch(t0,p,0), b=texelFetch(t2,p,0); o0=vec4(-a.y*1.15,a.x,-a.z*1.15,1); o1=vec4(-b.y*1.05,b.x,-b.z*1.05,1); }`, { t0: { value: null }, t2: { value: null } });
+    this.toDisp = passMaterial(/* glsl */ `${two} uniform sampler2D t0,t2;
+      // A physically impossible sample (seen once in a while from the driver) is replaced by its neighbours.
+      vec4 safe(sampler2D t, ivec2 p, float lim){ vec4 v=texelFetch(t,p,0); if(all(lessThan(abs(v),vec4(lim)))) return v; int M=255; vec4 s=texelFetch(t,(p+ivec2(1,0))&M,0)+texelFetch(t,(p+ivec2(M,0))&M,0)+texelFetch(t,(p+ivec2(0,1))&M,0)+texelFetch(t,(p+ivec2(0,M))&M,0); s*=.25; return all(lessThan(abs(s),vec4(lim)))?s:vec4(0); }
+      void main(){ ivec2 p=ivec2(gl_FragCoord.xy); vec4 a=safe(t0,p,9.), b=safe(t2,p,.9); o0=vec4(-a.y*1.15,a.x,-a.z*1.15,1); o1=vec4(-b.y*1.05,b.x,-b.z*1.05,1); }`, { t0: { value: null }, t2: { value: null } });
     this.toSlope = passMaterial(/* glsl */ `${two} uniform sampler2D t0,t1;
       vec4 sl(sampler2D t, float L){ ivec2 p=ivec2(gl_FragCoord.xy); int M=${N - 1}; float e=2.*L/${N}.; vec3 l=texelFetch(t,(p+ivec2(M,0))&M,0).xyz, r=texelFetch(t,(p+ivec2(1,0))&M,0).xyz, d=texelFetch(t,(p+ivec2(0,M))&M,0).xyz, u=texelFetch(t,(p+ivec2(0,1))&M,0).xyz;
         vec3 dx=(r-l)/e, dz=(u-d)/e; float J=(1.+dx.x)*(1.+dz.z)-dx.z*dz.x; vec2 s=vec2(dx.y/max(.35,1.+dx.x), dz.y/max(.35,1.+dz.z)); return vec4(s, J, dot(s,s)); }
@@ -51,10 +54,10 @@ export class Ocean {
   }
 
   simulate() {
-    const R = this.renderer; pass(R, this.evolve, this.a); // evolve writes cascade data to 0 and 2
+    const R = this.renderer; pass(R, this.evolve, this.a); // one attachment per cascade
     let src = this.a, dst = this.b; const u = this.fft.uniforms;
-    for (const hz of [true, false]) for (let s = 2; s <= N; s *= 2) { u.uHoriz.value = hz; u.uSub.value = s; u.t0.value = src.textures[0]; u.t2.value = src.textures[2]; pass(R, this.fft, dst); [src, dst] = [dst, src]; }
-    this.toDisp.uniforms.t0.value = src.textures[0]; this.toDisp.uniforms.t2.value = src.textures[2];
+    for (const hz of [true, false]) for (let s = 2; s <= N; s *= 2) { u.uHoriz.value = hz; u.uSub.value = s; u.t0.value = src.textures[0]; u.t2.value = src.textures[1]; pass(R, this.fft, dst); [src, dst] = [dst, src]; }
+    this.toDisp.uniforms.t0.value = src.textures[0]; this.toDisp.uniforms.t2.value = src.textures[1];
     pass(R, this.toDisp, this.disp); pass(R, this.toSlope, this.slope);
   }
 
@@ -98,7 +101,7 @@ export class Ocean {
           vec3 R=reflect(-V,N); R.y=abs(R.y)+.01; R=normalize(R);
           vec3 refl=skyColor(R,1.5+rough*6.);
           vec4 rc=uViewProj*vec4(vW+R*9000.,1.); vec2 ru=rc.xy/rc.w*.5+.5; if(rc.w>0.&&ru==clamp(ru,0.,1.)){ vec4 cl=textureLod(uCloudTex,ru,0.); vec2 ed=smoothstep(0.,.12,ru)*smoothstep(1.,.88,ru); refl=mix(refl,refl*cl.a+cl.rgb,ed.x*ed.y); }
-          vec3 Rs=reflect(-V,normalize(vec3(-sl.x*.38,1.,-sl.y*.38))); Rs.y=abs(Rs.y)+.004;
+          vec3 Rs=reflect(-V,normalize(vec3(-sl.x*.24,1.,-sl.y*.24))); Rs.y=abs(Rs.y)+.004;
           if(uSSR>0){ vec4 h=ssr(vW+vec3(0,.3,0),normalize(Rs),dist); refl=mix(refl,h.rgb,h.a); }
           // refraction through the water column
           vec2 ruv=clamp(uv+N.xz*.05*clamp(4./zw*10.,0.,1.),0.,1.); float rd=textureLod(uDepthTex,ruv,0.).r; if(linDepth(rd)<zw){ ruv=uv; rd=dz; }

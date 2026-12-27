@@ -26,12 +26,12 @@ function layer({ rings, seg, n, spacing, inner, seed }) {
         float fade = smoothstep(R,R*.86,d)*smoothstep(${(inner * 0.9).toFixed(1)}-1.,${inner.toFixed(1)},d); if(fade<=0.||max(abs(xz.x),abs(xz.y))>16000.) return;
         float h=heightAt(xz); if(h<9.) return; vec4 land=textureLod(uLandTex,xz/WORLD+.5,0.); vec2 nn=land.xy*2.-1.; float ny=sqrt(max(.03,1.-dot(nn,nn)));
         float r3=hash12(cell+71.), r4=hash12(cell-33.);
-        float forest=forestMask(xz,h,ny); if(forest < r3*.9+.05) return;
+        float forest=forestMask(xz,h,ny); if(forest < r3*.72+.04) return;
         float con = step(r4, smoothstep(120.,480.,h)*.85+.15);          // conifers take over with altitude
-        float H=(con>.5?mix(15.,27.,r.x):mix(9.,16.,r.y))*fade; float W=con>.5?H*.21:H*.42;
+        float H=(con>.5?mix(19.,36.,r.x):mix(12.,21.,r.y))*fade; float W=con>.5?H*.21:H*.42;
         vec3 p=position; vec3 q; vec3 nrm;
         if(p.y<0.){ float t=-1.-p.y; q=vec3(p.x*H*.022,t*H*.35,p.z*H*.022); nrm=vec3(p.x,0,p.z); vT.x=0.; }
-        else { float t=p.y; float jag=.8+.45*hash12(vec2(p.x*37.+p.y*91.,p.z*53.)+cell); float rad, y;
+        else { float t=p.y; float jag=.62+.68*hash12(vec2(p.x*37.+p.y*91.,p.z*53.)+cell); float rad, y;
           if(con>.5){ rad=(1.-t)*(.72+.42*fract(t*${rings / 2}.+.02))*jag; y=mix(.12,1.,t); nrm=normalize(vec3(p.x,.45,p.z)); }
           else { rad=sqrt(max(0.,1.-pow(2.*t-.86,2.)*.98))*step(t,.995)*step(.005,t)*jag; y=mix(.26,1.,t); nrm=normalize(vec3(p.x*rad,(t-.45)*1.8,p.z*rad)); }
           q=vec3(p.x*rad*W,y*H,p.z*rad*W); vT.x=1.; }
@@ -42,7 +42,7 @@ function layer({ rings, seg, n, spacing, inner, seed }) {
     frag: /* glsl */ `in vec3 vW,vN; in vec4 vT; out vec4 o;
       void main(){ vec4 land=texture(uLandTex,vW.xz/WORLD+.5); float d=distance(vW,uCam);
         float lf=texture(uNoiseTex,(vW.xz+vW.y*vec2(.7,-.6))/9.).r;
-        if(vT.x>.5 && d<900. && lf<.36+.1*vT.z) discard;
+        if(vT.x>.5 && d<900. && lf<.40+.1*vT.z) discard;
         vec3 leaf=mix(mix(vec3(.05,.085,.022),vec3(.105,.105,.028),vT.z), vec3(.02,.045,.02)*(1.+.5*vT.z), vT.y);
         vec3 col=vT.x>.5?leaf*(.55+.9*lf):vec3(.07,.05,.035); float sh=land.z*cloudShadow(vW); vec3 N=normalize(vN);
         vec3 V=normalize(uCam-vW); float nl=max(dot(N,uSunDir)*.75+.25,0.); float tr=pow(max(dot(-V,uSunDir),0.),4.)*.6;

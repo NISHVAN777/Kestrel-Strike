@@ -51,7 +51,7 @@ export const CONFIGS = {
 const glassMat = new THREE.MeshPhysicalMaterial({ color: 0x3a2a10, transparent: true, opacity: 0.42, roughness: 0.04, metalness: 0.25, envMapIntensity: 1.6, clearcoat: 1, clearcoatRoughness: 0.03, specularColor: 0xffd9a0 });
 const darkMat = new THREE.MeshStandardMaterial({ color: 0x0b0c0e, roughness: 0.8, metalness: 0.2 });
 const ductMat = new THREE.MeshStandardMaterial({ color: 0x24272a, roughness: 0.6, metalness: 0.3, side: THREE.DoubleSide });
-const gearMat = new THREE.MeshStandardMaterial({ color: 0x33392f, roughness: 0.85 });
+const gearMat = new THREE.MeshStandardMaterial({ color: 0x1f2422, roughness: 0.85 });
 const helmetMat = new THREE.MeshPhysicalMaterial({ color: 0x9a9fa2, roughness: 0.35, clearcoat: 0.8 });
 const visorMat = new THREE.MeshStandardMaterial({ color: 0x120a04, roughness: 0.05, metalness: 0.9 });
 const mslMat = new THREE.MeshStandardMaterial({ color: 0xc9ccca, roughness: 0.45, metalness: 0.15 });
@@ -107,12 +107,12 @@ export function buildAircraft(kind, scheme, hero = false) {
 
   // cockpit: tub, seat, pilot, displays, then the tinted bubble
   if (hero) {
-    add([box(0.8, 0.5, 2.6, 0, 0.28, -5.5), box(0.5, 0.95, 0.16, 0, 0.95, -4.62, 0.28), box(0.42, 0.14, 0.6, 0, 0.62, -4.95), box(0.78, 0.26, 0.45, 0, 0.66, -6.35, -0.5)], gearMat, false);
-    add([loft([{ z: -5.12, w: 0.19, t: 0.3, b: 0.32, y: 0.9, e: 0.7 }, { z: -4.95, w: 0.25, t: 0.32, b: 0.34, y: 0.9, e: 0.7 }, { z: -4.78, w: 0.2, t: 0.3, b: 0.3, y: 0.9, e: 0.7 }], { seg: 20 }), box(0.12, 0.12, 0.5, 0.24, 0.82, -5.35, 0.3), box(0.12, 0.12, 0.5, -0.24, 0.82, -5.35, 0.3)], gearMat, false);
-    const hm = new THREE.SphereGeometry(0.17, 24, 18); hm.scale(1, 1.08, 1.12); hm.translate(0, 1.33, -4.98); add([stamp(hm)], helmetMat, false);
-    const vs = new THREE.SphereGeometry(0.174, 24, 10, Math.PI * 1.1, Math.PI * 0.8, Math.PI * 0.32, Math.PI * 0.32); vs.scale(1, 1.08, 1.14); vs.translate(0, 1.33, -4.985); add([stamp(vs)], visorMat, false);
-    add([box(0.2, 0.14, 0.01, -0.22, 0.76, -6.12, -0.5), box(0.2, 0.14, 0.01, 0.22, 0.76, -6.12, -0.5), box(0.16, 0.1, 0.01, 0, 0.72, -6.11, -0.5)], screen, false);
-    add([box(0.3, 0.26, 0.015, 0, 1.0, -6.3, 0.35)], glassMat, false);
+    add([box(0.6, 0.4, 2.1, 0, 0.28, -5.3), box(0.44, 0.9, 0.14, 0, 0.72, -4.62, 0.28), box(0.42, 0.14, 0.6, 0, 0.45, -4.95), box(0.56, 0.2, 0.4, 0, 0.58, -6.2, -0.5)], gearMat, false);
+    add([loft([{ z: -5.12, w: 0.19, t: 0.3, b: 0.32, y: 0.72, e: 0.7 }, { z: -4.95, w: 0.25, t: 0.32, b: 0.34, y: 0.72, e: 0.7 }, { z: -4.78, w: 0.2, t: 0.3, b: 0.3, y: 0.72, e: 0.7 }], { seg: 20 }), box(0.12, 0.12, 0.5, 0.24, 0.62, -5.35, 0.3), box(0.12, 0.12, 0.5, -0.24, 0.62, -5.35, 0.3)], gearMat, false);
+    const hm = new THREE.SphereGeometry(0.17, 24, 18); hm.scale(1, 1.08, 1.12); hm.translate(0, 1.15, -4.98); add([stamp(hm)], helmetMat, false);
+    const vs = new THREE.SphereGeometry(0.174, 24, 10, Math.PI * 1.1, Math.PI * 0.8, Math.PI * 0.32, Math.PI * 0.32); vs.scale(1, 1.08, 1.14); vs.translate(0, 1.15, -4.985); add([stamp(vs)], visorMat, false);
+    add([box(0.16, 0.12, 0.01, -0.17, 0.68, -5.98, -0.5), box(0.16, 0.12, 0.01, 0.17, 0.68, -5.98, -0.5), box(0.13, 0.09, 0.01, 0, 0.66, -5.98, -0.5)], screen, false);
+    add([box(0.26, 0.22, 0.015, 0, 0.88, -6.1, 0.35)], glassMat, false);
   }
   const canopy = loft([{ z: -7.25, w: 0.06, t: 0.03, b: 0.1, y: 0.42 }, { z: -6.75, w: 0.34, t: 0.33, b: 0.1, y: 0.42, e: 0.95 }, { z: -5.9, w: 0.49, t: 0.78, b: 0.1, y: 0.42, e: 0.92 }, { z: -5, w: 0.54, t: 0.96, b: 0.1, y: 0.42, e: 0.92 }, { z: -4.2, w: 0.51, t: 0.86, b: 0.1, y: 0.44, e: 0.92 }, { z: -3.2, w: 0.4, t: 0.6, b: 0.1, y: 0.5 }, { z: -2.4, w: 0.2, t: 0.3, b: 0.1, y: 0.6 }], { seg: 40, n: 6, crease: 1 });
   add([canopy], hero ? glassMat : new THREE.MeshStandardMaterial({ color: 0x140e06, roughness: 0.06, metalness: 0.85 }), false);
@@ -135,7 +135,7 @@ export function buildAircraft(kind, scheme, hero = false) {
   nm.onBeforeCompile = (s) => { s.uniforms.uNoz = noz; s.uniforms.uHeat = heat; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform float uNoz; varying float vNz;').replace('#include <begin_vertex>', 'vec3 transformed=position; vNz=position.z; transformed.xy*=1.+uNoz*clamp(position.z/1.4,0.,1.);'); s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uHeat; varying float vNz;').replace('#include <color_fragment>', 'diffuseColor.rgb*=mix(vec3(1.),mix(vec3(.75,.55,.95),vec3(.35,.3,.3),smoothstep(.7,1.4,vNz)),smoothstep(.2,.8,vNz)); if(!gl_FrontFacing) diffuseColor.rgb*=.25;').replace('#include <emissivemap_fragment>', 'if(!gl_FrontFacing) totalEmissiveRadiance+=vec3(5.,1.5,.45)*uHeat*uHeat*smoothstep(1.5,.0,vNz);'); };
   const petals = (a) => 1 - 0.05 * Math.abs(Math.sin(a * 10)) ** 14; const ng = loft([{ z: 0, w: 0.74, t: 0.74, b: 0.74 }, { z: 0.35, w: 0.72, t: 0.72, b: 0.72 }, { z: 0.9, w: 0.63, t: 0.63, b: 0.63 }, { z: 1.45, w: 0.52, t: 0.52, b: 0.52 }], { seg: 120, n: 4, open: true, rad: petals, crease: 0.35 });
   const burn = new THREE.MeshBasicMaterial({ color: 0x000000 });
-  const engines = both((s) => { const m = new THREE.Mesh(ng, nm); m.position.set(s * 1.05, 0, 7.25); m.castShadow = true; root.add(m); const d = new THREE.Mesh(new THREE.CircleGeometry(0.6, 32), burn); d.position.set(s * 1.05, 0, 7.35); root.add(d); return V(s * 1.05, 0, 8.7); });
+  const engines = both((s) => { const m = new THREE.Mesh(ng, nm); m.position.set(s * 1.05, 0, 7.25); m.castShadow = true; root.add(m); const d = new THREE.Mesh(new THREE.CircleGeometry(0.5, 32), burn); d.position.set(s * 1.05, 0, 7.2); root.add(d); return V(s * 1.05, 0, 8.7); });
 
   // lights and stores
   const lamp = (m, x, y, z, r = 0.05) => { const o = new THREE.Mesh(new THREE.SphereGeometry(r, 10, 8), m); o.position.set(x, y, z); root.add(o); return o; };
@@ -151,7 +151,7 @@ export function buildAircraft(kind, scheme, hero = false) {
         u.flap.quaternion.setFromAxisAngle(u.flap.userData.axis, -(c.roll * u.s * -0.38 + c.pitch * 0.16)); u.rudder.quaternion.setFromAxisAngle(u.rudder.userData.axis, -c.yaw * 0.4 + (c.brake || 0) * u.s * 0.45);
         if (u.stab) u.stab.quaternion.copy(q.setFromAxisAngle(u.stab.userData.axis, -c.pitch * 0.36 + c.roll * u.s * 0.12));
       }
-      heat.value = 0.25 + 0.5 * c.throttle + c.ab * 0.6; noz.value = c.ab * 0.24 - (1 - c.ab) * c.throttle * 0.1; const k = 0.4 + c.throttle * 2 + c.ab * 13; burn.color.setRGB(k, k * 0.42, k * 0.2); strobe.visible = t % 1.3 < 0.07;
+      heat.value = 0.12 + 0.28 * c.throttle + c.ab * 0.8; noz.value = c.ab * 0.24 - (1 - c.ab) * c.throttle * 0.1; const k = 0.15 + c.throttle * 0.75 + c.ab * 13; burn.color.setRGB(k, k * 0.42, k * 0.2); strobe.visible = t % 1.3 < 0.07;
     },
   };
 }

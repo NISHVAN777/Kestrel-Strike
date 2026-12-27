@@ -39,7 +39,7 @@ export class Particles {
         void main(){ int ty=int(vI.x+.5); float k=vI.y, r=length(vQ); if(r>1.) discard; float zo=linDepth(textureLod(uDepthTex,gl_FragCoord.xy/uRes,0.).r); float soft=clamp((zo-vZ)/max(vI.w*.6,.3),0.,1.)*smoothstep(.5,4.,vZ); if(soft<=0.) discard;
           vec3 V=normalize(uCam-vW); float n=texture(uNoiseTex,vQ*.17+vI.z*7.+k*.05).r*.65+texture(uNoiseTex,vQ*.41+vI.z*3.1-k*.08).r*.35; vec3 c=vec3(0); float a=0.;
           float body=smoothstep(1.,.25,r+(n-.5)*1.25); vec3 sun=uSunColor*(.16+.30*pow(max(dot(-V,uSunDir),0.),5.)); vec3 U=vec3(viewMatrix[0][1],viewMatrix[1][1],viewMatrix[2][1]); float lit=.72+.4*vQ.y*n;
-          if(ty==${P.SMOKE}){ a=body*.62*(1.-k)*(1.-k)*smoothstep(0.,.08,k); c=(uAmbSky*.55+sun*.7)*mix(.12,.42,k)*lit*a; }
+          if(ty==${P.SMOKE}){ a=body*.6*(1.-k)*(1.-k)*smoothstep(.02,.22,k); c=(uAmbSky*.55+sun*.7)*mix(.12,.5,k)*lit*(.55+.9*n)*a+vec3(2.2,.6,.12)*body*exp(-k*16.)*.5; }
           else if(ty==${P.FIRE}){ float h=clamp(1.15-k*1.5-r*.45+(n-.5)*1.5,0.,1.); a=body*(1.-smoothstep(.45,1.,k))*.85; vec3 f=mix(vec3(1.4,.16,.02),vec3(3.2,1.7,.6),h)*h*h*13.; c=(f/(.25+uSunColor.g*.08+.6)+ (uAmbSky*.4+sun*.4)*.10)*a; a*=.9; }
           else if(ty==${P.SPARK}){ float e=smoothstep(1.,0.,abs(vQ.x))*smoothstep(1.,.2,abs(vQ.y)); c=mix(vec3(14.,8.,3.5),vec3(6.,1.2,.2),k)*e*(1.-k); }
           else if(ty==${P.TRAIL}){ a=body*.5*pow(1.-k,1.6)*smoothstep(0.,.03,k); c=(uAmbSky*.95+sun*1.15)*lit*a+vec3(9.,3.2,.8)*body*exp(-k*70.); }
@@ -54,9 +54,10 @@ export class Particles {
     if (this.n >= Q) return; const i = this.n++ * 4, [p, v, c] = this.arr; p.array[i] = x; p.array[i + 1] = y; p.array[i + 2] = z; p.array[i + 3] = 0; v.array[i] = vx; v.array[i + 1] = vy; v.array[i + 2] = vz; v.array[i + 3] = life;
     c.array[i] = type; c.array[i + 1] = s0; c.array[i + 2] = s1; c.array[i + 3] = Math.random(); this.slots.array[i / 4] = this.cursor; this.cursor = (this.cursor + 1) % MAX;
   }
-  burst(type, p, n, speed, life, s0, s1, v = null, up = 0) { for (let i = 0; i < n; i++) { const a = Math.random() * 6.283, c = Math.random() * 2 - 1, s = Math.sqrt(1 - c * c), k = speed * (0.25 + 0.75 * Math.random()); this.emit(type, p.x + c * s0 * 0.3, p.y, p.z + s * s0 * 0.3, Math.cos(a) * s * k + (v?.x || 0), c * k + up + (v?.y || 0), Math.sin(a) * s * k + (v?.z || 0), life * (0.5 + Math.random() * 0.5), s0 * (0.7 + Math.random() * 0.6), s1 * (0.6 + Math.random() * 0.8)); } }
+  burst(type, p, n, speed, life, s0, s1, v = null, up = 0) { for (let i = 0; i < n; i++) { const a = Math.random() * 6.283, c = Math.random() * 2 - 1, s = Math.sqrt(1 - c * c), k = speed * (0.06 + 0.94 * Math.random() ** 1.3); this.emit(type, p.x + c * s0 * 0.3, p.y, p.z + s * s0 * 0.3, Math.cos(a) * s * k + (v?.x || 0), c * k + up + (v?.y || 0), Math.sin(a) * s * k + (v?.z || 0), life * (0.5 + Math.random() * 0.5), s0 * (0.7 + Math.random() * 0.6), s1 * (0.6 + Math.random() * 0.8)); } }
   explosion(p, v, size = 1) {
-    const k = v ? { x: v.x * 0.35, y: v.y * 0.35, z: v.z * 0.35 } : null; this.burst(P.FLASH, p, 1, 0, 0.35, 55 * size, 80 * size); this.burst(P.FIRE, p, 34 * size | 0, 34 * size, 1.5, 4 * size, 15 * size, k); this.burst(P.SMOKE, p, 30 * size | 0, 24 * size, 5.5, 6 * size, 26 * size, k, 3);
+    const k = v ? { x: v.x * 0.35, y: v.y * 0.35, z: v.z * 0.35 } : null; this.burst(P.FLASH, p, 1, 0, 0.35, 55 * size, 80 * size); this.burst(P.SMOKE, p, 26 * size | 0, 26 * size, 6, 5 * size, 27 * size, k, 3); // smoke first: later slots draw on top
+    this.burst(P.FIRE, p, 46 * size | 0, 40 * size, 1.7, 4 * size, 15 * size, k); this.burst(P.FIRE, p, 12 * size | 0, 12 * size, 1.2, 7 * size, 20 * size, k);
     this.burst(P.SPARK, p, 60 * size | 0, 130 * size, 1.5, 0.28, 0.1, k); this.burst(P.DEBRIS, p, 22 * size | 0, 75 * size, 4, 0.7, 0.5, k, 10);
   }
   splash(p, n = 40, s = 1) { for (let i = 0; i < n; i++) this.emit(P.SPLASH, p.x + (Math.random() - 0.5) * 9 * s, 1, p.z + (Math.random() - 0.5) * 9 * s, (Math.random() - 0.5) * 18 * s, (12 + Math.random() * 38) * s, (Math.random() - 0.5) * 18 * s, 1 + Math.random() * 1.6, 1.4 * s, 9 * s); }

@@ -28,14 +28,14 @@ export class Clouds {
 
   materials() {
     this.march = passMaterial(/* glsl */ `in vec2 vUv; layout(location=0) out vec4 o; layout(location=1) out vec4 oD; uniform sampler3D uShape3D,uDetail3D; uniform int uSteps; uniform float uFrame;
-      float density(vec3 p, bool hi){
+      float density(vec3 p, bool hi, bool fine){
         float h=(p.y-CLOUD_B)/(CLOUD_T-CLOUD_B); if(h<0.||h>1.) return 0.;
         vec2 w=textureLod(uWeather,p.xz/38000.+uTime*vec2(.00018,.00007),0.).rg; float cov=smoothstep(1.-uCoverage-.05,1.-uCoverage+.26,w.r); if(cov<=.001) return 0.;
         float top=mix(.32,1.,w.g*cov+.15*cov); float prof=smoothstep(0.,.10,h)*smoothstep(top,top*.45,h);
         vec3 q=p+vec3(uTime*9.,0,uTime*4.); vec4 s=textureLod(uShape3D,q/vec3(3900.,3300.,3900.),0.);
         float base=s.r*.72+s.g*.18+s.b*.10; float d=base*prof-(1.-cov*.62); d=d/(cov*.62+.001); if(d<=0.) return 0.;
-        if(hi){ vec4 e=textureLod(uDetail3D,(q+vec3(0,uTime*5.,0))/540.,0.); float er=mix(e.r*.7+e.g*.3,1.-(e.r*.7+e.g*.3),clamp(h*5.,0.,1.)); d-=er*.34*(1.-smoothstep(0.,.85,d)); }
-        return clamp(d*2.1,0.,1.);
+        if(hi){ vec4 e=textureLod(uDetail3D,(q+vec3(0,uTime*5.,0))/540.,0.); float er=mix(e.r*.7+e.g*.3,1.-(e.r*.7+e.g*.3),clamp(h*5.,0.,1.)); if(fine){ vec4 e2=textureLod(uDetail3D,(q+vec3(0,uTime*7.,0))/163.,0.); er=er*.72+(e2.r*.6+e2.b*.4)*.42; } d-=er*.46*(1.-smoothstep(0.,.85,d)); }
+        return clamp(d*2.9,0.,1.);
       }
       float hg(float c,float g){ return (1.-g*g)/(12.566*pow(1.+g*g-2.*g*c,1.5)); }
       void main(){
@@ -48,9 +48,9 @@ export class Clouds {
         float mu=dot(rd,uSunDir); float sig=.030; vec3 amb0=uAmbGround*1.2+uAmbSky*.35, amb1=uAmbSky*1.15;
         t+=(dt0+k*t0*.6)*j;
         for(int i=0;i<uSteps;i++){
-          float dt=dt0+k*.62*t; if(t>t1||T<.02) break; vec3 p=ro+rd*t; float d=density(p,true);
+          float dt=dt0+k*.62*t; if(t>t1||T<.02) break; vec3 p=ro+rd*t; float d=density(p,true,t<5200.);
           if(d>.003){ empty=0;
-            float od=0., s=60.; vec3 q=p; for(int l=0;l<5;l++){ q+=uSunDir*s; od+=density(q,l<2)*s; s*=1.75; }
+            float od=0., s=60.; vec3 q=p; for(int l=0;l<5;l++){ q+=uSunDir*s; od+=density(q,l<2,false)*s; s*=1.75; }
             float tau=od*sig; float lt=0., aa=1., bb=1., cc=1.; for(int n=0;n<3;n++){ lt+=aa*exp(-tau*bb)*mix(hg(mu,.72*cc),hg(mu,-.18*cc),.35); aa*=.62; bb*=.24; cc*=.5; }
             float h=clamp((p.y-CLOUD_B)/(CLOUD_T-CLOUD_B),0.,1.); float powder=1.-.55*exp(-d*6.);
             vec3 S=uSunColor*lt*3.6*powder+mix(amb0,amb1,h)*(.55+.45*(1.-d));
@@ -67,7 +67,7 @@ export class Clouds {
         float w=(uReset>.5||e.w<0.||u!=clamp(u,0.,1.))?1.:.12; o=mix(h,mix(c,av,.35),w); }`,
       { uCur: { value: null }, uDist: { value: null }, uHist: { value: null }, uReset: { value: 1 }, uPx: { value: new THREE.Vector2() } });
     // Depth-aware upsample, blended over the scene: colour + scene * transmittance.
-    this.composite = passMaterial(/* glsl */ `in vec2 vUv; out vec4 o; uniform vec2 uLow;
+    this.composite = passMaterial(/* glsl */ `in vec2 vUv; out vec4 o; uniform vec2 uLow; uniform sampler2D uCloudTex;
       void main(){ float z=linDepth(textureLod(uDepthTex,vUv,0.).r); vec2 q=vUv*uLow-.5, i=floor(q), f=q-i; vec4 s=vec4(0); float w=0.; float jit=ign(gl_FragCoord.xy)-.5; f=clamp(f+jit*.35,0.,1.);
         for(int k=0;k<4;k++){ vec2 g=vec2(k&1,k>>1); vec2 u=(i+g+.5)/uLow; float zz=linDepth(textureLod(uDepthTex,u,0.).r); float b=mix(1.-f.x,f.x,g.x)*mix(1.-f.y,f.y,g.y)+.002; b/=1e-3+abs(log(z/zz)); s+=textureLod(uCloudTex,u,0.)*b; w+=b; }
         o=s/w; }`, { uLow: { value: new THREE.Vector2() }, uCloudTex: shared.uCloudTex },
