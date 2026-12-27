@@ -72,7 +72,7 @@ export class Pipeline {
   setQuality(name) { this.q = QUALITY[name]; this.qName = name; this.dyn = 1; this.trial = null; this.cool = 2; this.dirty = true; }
 
   resize() {
-    const R = this.renderer, cw = Math.max(320, window.innerWidth), ch = Math.max(200, window.innerHeight), dpr = Math.min(window.devicePixelRatio, this.q.dpr);
+    const R = this.renderer, cw = Math.max(320, window.innerWidth), ch = Math.max(200, window.innerHeight), dpr = Math.min(window.devicePixelRatio, this.touch ? clamp(1500 / Math.max(cw, ch), this.q.dpr, 2) : this.q.dpr); // small dense screens need more than one pixel per point
     R.setPixelRatio(dpr); R.setSize(cw, ch, false);
     const w = Math.round(cw * dpr * this.q.scale * this.dyn), h = Math.round(ch * dpr * this.q.scale * this.dyn);
     this.size = [w, h, cw, ch]; ['opaque', 'main', 'r0', 'r1', 's0', 's1'].forEach((k) => this[k]?.dispose()); this.mips?.forEach((m) => m.dispose());
