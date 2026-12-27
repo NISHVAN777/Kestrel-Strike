@@ -54,7 +54,7 @@ float cloudShadow(vec3 p){
   float c = textureLod(uWeather, q.xz/38000.+uTime*vec2(.00018,.00007), 1.).r;
   return p.y > CLOUD_T ? 1. : 1.-.62*smoothstep(1.-uCoverage, 1.-uCoverage+.22, c);
 }
-float heightAt(vec2 xz){ return textureLod(uHeightMap, xz/WORLD+.5, 0.).r; }
+float heightAt(vec2 xz){ vec2 h=textureLod(uHeightMap, xz/WORLD+.5, 0.).rg; return h.r+h.g; }
 // Forest density: shared by terrain shading and the tree placer so that they always agree.
 float forestMask(vec2 xz, float h, float ny){
   float n = textureLod(uNoiseTex, xz/2600., 0.).r + .35*textureLod(uNoiseTex, xz/420., 0.).r;

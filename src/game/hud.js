@@ -7,15 +7,15 @@ const v = new THREE.Vector3(), w = new THREE.Vector3();
 
 /** Flight symbology on a 2D canvas over the 3D view. */
 export class HUD {
-  constructor(canvas) { this.c = canvas; this.g = canvas.getContext('2d'); this.on = true; }
-  resize() { const d = Math.min(devicePixelRatio, 1.5); this.d = d; this.w = innerWidth; this.h = innerHeight; this.c.width = this.w * d; this.c.height = this.h * d; }
+  constructor(canvas) { this.c = canvas; this.g = canvas.getContext('2d'); this.on = true; this.touch = false; this.inset = [0, 0, 0, 0]; }
+  resize() { const d = Math.min(devicePixelRatio, 1.5); this.d = d; this.w = innerWidth; this.h = innerHeight; this.c.width = this.w * d; this.c.height = this.h * d; const c = getComputedStyle(document.querySelector('#touch')); this.inset = this.touch ? [c.paddingTop, c.paddingRight, c.paddingBottom, c.paddingLeft].map((v) => parseFloat(v) || 0) : [0, 0, 0, 0]; } // keep clear of notches
   proj(p) { v.copy(p).project(this.cam); w.copy(p).applyMatrix4(this.cam.matrixWorldInverse); return { x: (v.x * 0.5 + 0.5) * this.w, y: (0.5 - v.y * 0.5) * this.h, ok: w.z < 0, on: w.z < 0 && Math.abs(v.x) < 0.94 && Math.abs(v.y) < 0.9 }; }
   text(s, x, y, size = 13, color = INK, align = 'left', weight = 400) { const g = this.g; g.font = `${weight} ${size}px "B612 Mono",monospace`; g.textAlign = align; g.fillStyle = color; g.fillText(s, x, y); }
   line(color, width, ...pts) { const g = this.g; g.strokeStyle = color; g.lineWidth = width; g.beginPath(); for (let i = 0; i < pts.length; i += 2) (i ? g.lineTo(pts[i], pts[i + 1]) : g.moveTo(pts[i], pts[i + 1])); g.stroke(); }
 
   draw(G, cam) {
     const g = this.g; if (this.c.width !== Math.floor(innerWidth * this.d)) this.resize(); g.setTransform(this.d, 0, 0, this.d, 0, 0); g.clearRect(0, 0, this.w, this.h); if (!this.on || G.mode === 'menu') return;
-    this.cam = cam; const p = G.player, W = this.w, H = this.h, k = clamp(H / 900, 0.72, 1.25); g.shadowColor = 'rgba(0,0,0,.8)'; g.shadowBlur = 0; g.shadowOffsetX = g.shadowOffsetY = 1.2; g.lineCap = 'butt'; g.textBaseline = 'middle';
+    this.cam = cam; const p = G.player, W = this.w, H = this.h, tall = this.touch && H > W, k = this.touch ? clamp(Math.min(W, H) / 480, 0.8, 1.15) : clamp(H / 900, 0.72, 1.25); this.low = tall ? 0.56 : this.touch ? 0.64 : 0.735; g.shadowColor = 'rgba(0,0,0,.8)'; g.shadowBlur = 0; g.shadowOffsetX = g.shadowOffsetY = 1.2; g.lineCap = 'butt'; g.textBaseline = 'middle';
     if (!p.dead) { this.boresight(G, p, k); this.tapes(G, p, W, H, k); this.targets(G, p, W, H, k); this.stores(G, p, W, H, k); if (!G.result) this.guide(G, p, W, H, k); this.warnings(G, W, H, k); }
     this.radar(G, p, W, H, k); this.mission(G, W, H, k);
   }
@@ -32,12 +32,12 @@ export class HUD {
   }
 
   tapes(G, p, W, H, k) {
-    const cy = H * 0.5, off = Math.min(W * 0.27, 390 * k), g = this.g, big = (s, x, al, label, sub) => { this.text(s, x, cy, 27 * k, INK, al, 700); this.text(label, x, cy - 25 * k, 11 * k, DIM, al); sub.forEach((t, i) => this.text(t[0], x, cy + (25 + i * 17) * k, 12 * k, t[1] || DIM, al)); };
+    const cy = H * 0.5, off = Math.min(W * (W < H ? 0.24 : 0.27), 390 * k), g = this.g, big = (s, x, al, label, sub) => { this.text(s, x, cy, 27 * k, INK, al, 700); this.text(label, x, cy - 25 * k, 11 * k, DIM, al); sub.forEach((t, i) => this.text(t[0], x, cy + (25 + i * 17) * k, 12 * k, t[1] || DIM, al)); };
     big(String(Math.round(p.speed * 3.6)), W / 2 - off, 'right', 'KM/H', [['M ' + p.mach.toFixed(2), p.mach > 1 ? HOT : INK], ['G ' + p.g.toFixed(1), p.g > 7 ? HOT : DIM]]); const agl = p.p.y - Math.max(0, G.terrain.height(p.p.x, p.p.z)); big(String(Math.round(p.p.y)), W / 2 + off, 'left', 'ALT M', [['R ' + Math.round(agl), agl < 90 ? HOT : INK], [(p.v.y >= 0 ? '+' : '') + Math.round(p.v.y) + ' M/S']]);
     // throttle
-    const x = W / 2 - off - 104 * k, h = 118 * k, y = cy - h / 2; g.fillStyle = 'rgba(243,238,226,.16)'; g.fillRect(x, y, 5 * k, h); g.fillStyle = p.ab > 0.4 ? HOT : INK; const t = p.ab > 0.4 ? 1 : p.throttle; g.fillRect(x, y + h * (1 - t), 5 * k, h * t); if (p.ab > 0.4) this.text('AB', x + 2, y - 11 * k, 12 * k, HOT, 'center', 700);
+    const x = W / 2 - off - (W < H ? 82 : 104) * k, h = 118 * k, y = cy - h / 2; g.fillStyle = 'rgba(243,238,226,.16)'; g.fillRect(x, y, 5 * k, h); g.fillStyle = p.ab > 0.4 ? HOT : INK; const t = p.ab > 0.4 ? 1 : p.throttle; g.fillRect(x, y + h * (1 - t), 5 * k, h * t); if (p.ab > 0.4) this.text('AB', x + 2, y - 11 * k, 12 * k, HOT, 'center', 700);
     // heading
-    const hd = (Math.atan2(p.fwd.x, -p.fwd.z) * 57.2958 + 360) % 360, y0 = 34 * k; for (let d = -30; d <= 30; d++) { const q = Math.round(hd) + d; if (q % 5) continue; const X = W / 2 + (q - hd) * 7.5 * k, al = 1 - Math.abs(q - hd) / 32; g.globalAlpha = clamp(al, 0, 1); this.line(INK, 1.2, X, y0, X, y0 + (q % 15 ? 5 : 9) * k); if (q % 15 === 0) { const n = (q + 360) % 360; this.text({ 0: 'N', 90: 'E', 180: 'S', 270: 'W' }[n] || String(n).padStart(3, '0'), X, y0 + 20 * k, 12 * k, n % 90 ? INK : HOT, 'center', 700); } } g.globalAlpha = 1; this.line(HOT, 2, W / 2 - 5, y0 - 9, W / 2, y0 - 3, W / 2 + 5, y0 - 9);
+    const hd = (Math.atan2(p.fwd.x, -p.fwd.z) * 57.2958 + 360) % 360, y0 = 34 * k + (this.touch ? this.inset[0] + (W < H ? 62 : 0) : 0), span = W < H ? 18 : 30; for (let d = -span; d <= span; d++) { const q = Math.round(hd) + d; if (q % 5) continue; const X = W / 2 + (q - hd) * 7.5 * k, al = 1 - Math.abs(q - hd) / 32; g.globalAlpha = clamp(al, 0, 1); this.line(INK, 1.2, X, y0, X, y0 + (q % 15 ? 5 : 9) * k); if (q % 15 === 0) { const n = (q + 360) % 360; this.text({ 0: 'N', 90: 'E', 180: 'S', 270: 'W' }[n] || String(n).padStart(3, '0'), X, y0 + 20 * k, 12 * k, n % 90 ? INK : HOT, 'center', 700); } } g.globalAlpha = 1; this.line(HOT, 2, W / 2 - 5, y0 - 9, W / 2, y0 - 3, W / 2 + 5, y0 - 9);
   }
 
   targets(G, p, W, H, k) {
@@ -58,43 +58,44 @@ export class HUD {
     const tail = !G.sub && !(G.unseen > 0) && off > 1.2 && G.crafts.some((c) => c.team === 1 && !c.dead && c.type !== 'bomber' && c.p.distanceToSquared(p.p) < 1.7e6 && p.fwd.angleTo(v.copy(c.p).sub(p.p)) > 2 && c.fwd.angleTo(v.negate()) < 0.3);
     if (tail) return ['ENEMY BEHIND YOU', 'Turn hard, or dive into the sea to hide', FOE];
     if (off > 0.36) { if (Math.abs(turn) > 150) return ['TURN AROUND', 'Target is behind you', INK]; if (Math.abs(turn) > 14) return [turn < 0 ? 'TURN LEFT' : 'TURN RIGHT', Math.round(Math.abs(turn) / 5) * 5 + '\u00b0 to target', INK]; return [rise > 0 ? 'CLIMB' : 'NOSE DOWN', rise > 0 ? 'Target is above you' : 'Target is below you', INK]; }
-    if (G.sub) return ['TARGET AHEAD', 'Press Shift to leap out and strike', PAL];
-    if (d < 1300 && G.lead) return ['IN GUN RANGE', 'Aim at the orange circle and hold click', HOT];
-    if (d > 4200) return ['CLOSE IN', 'Hold Shift, ' + (d / 1000).toFixed(1) + ' km to target', INK];
+    if (G.sub) return ['TARGET AHEAD', this.touch ? 'Tap Leap to jump out and strike' : 'Press Shift to leap out and strike', PAL];
+    if (d < 1300 && G.lead) return ['IN GUN RANGE', this.touch ? 'Aim at the orange circle and hold Gun' : 'Aim at the orange circle and hold click', HOT];
+    if (d > 4200) return ['CLOSE IN', (this.touch ? 'Hold Boost, ' : 'Hold Shift, ') + (d / 1000).toFixed(1) + ' km to target', INK];
     if (G.msl <= 0) return ['CLOSE IN', 'Missiles reloading, use the cannon', INK];
-    return G.lockT >= 1 ? ['LOCKED', 'Press Space to fire a missile', HOT] : ['HOLD STEADY', 'Keep the target near the center to lock', INK];
+    return G.lockT >= 1 ? ['LOCKED', this.touch ? 'Tap Missile to fire' : 'Press Space to fire a missile', HOT] : ['HOLD STEADY', 'Keep the target near the center to lock', INK];
   }
   guide(G, p, W, H, k) {
     const T = G.target, g = this.g, now = G.time; let a = this.advice(G, p);
     if (a && this.tip && a[0] !== this.tip[0] && now > this.tipT && now - this.tipT < 0.5) a = this.tip; else if (!this.tip || !a || a[0] !== this.tip[0]) this.tipT = now; // no flicker between two tips
     this.tip = a; if (!a || G.choice) return;
     if (T) { w.copy(T.p).applyMatrix4(this.cam.matrixWorldInverse); const s = this.proj(T.p); w.copy(T.p).applyMatrix4(this.cam.matrixWorldInverse); if (!s.on) { const ang = Math.atan2(-w.y, w.x), R = Math.min(W, H) * 0.25, d = T.p.distanceTo(p.p), pulse = 1 + 0.1 * Math.sin(now * 7); g.save(); g.translate(W / 2 + Math.cos(ang) * R, H / 2 + Math.sin(ang) * R); g.save(); g.rotate(ang); g.scale(k * pulse, k * pulse); g.fillStyle = FOE; g.beginPath(); g.moveTo(34, 0); g.lineTo(-10, -25); g.lineTo(2, 0); g.lineTo(-10, 25); g.fill(); g.restore(); this.text(T.t.name + ' ' + (d / 1000).toFixed(1) + ' KM', -Math.cos(ang) * 14 * k, (Math.sin(ang) > 0.3 ? -40 : 42) * k, 13 * k, FOE, 'center', 700); g.restore(); } }
-    if (G.warn === 3) return; g.font = `700 ${30 * k}px "Saira Extra Condensed",sans-serif`; g.textAlign = 'center'; g.fillStyle = a[2]; g.fillText(a[0], W / 2, H * 0.735); this.text(a[1], W / 2, H * 0.735 + 25 * k, 13 * k, INK, 'center');
+    if (G.warn === 3) return; g.font = `700 ${30 * k}px "Saira Extra Condensed",sans-serif`; g.textAlign = 'center'; g.fillStyle = a[2]; g.fillText(a[0], W / 2, H * this.low); this.text(a[1], W / 2, H * this.low + 25 * k, 13 * k, INK, 'center');
   }
 
   stores(G, p, W, H, k) {
+    if (this.touch) { const g = this.g, x = W - this.inset[1] - 14, y = this.inset[0] + 66, f = p.hp / 100, L = 130 * k, c = f < 0.35 ? FOE : INK; this.text('AIRFRAME ' + Math.ceil(p.hp), x, y, 12 * k, c, 'right'); g.fillStyle = 'rgba(243,238,226,.18)'; g.fillRect(x - L, y + 10 * k, L, 5 * k); g.fillStyle = c; g.fillRect(x - L * f, y + 10 * k, L * f, 5 * k); return; } // the buttons show the rest
     const g = this.g, x = W - 34 * k, y = H - 42 * k; for (let i = 0; i < MAX_MSL; i++) { const X = x - i * 15 * k, on = i < G.msl; g.fillStyle = on ? INK : 'rgba(243,238,226,.18)'; g.beginPath(); g.moveTo(X, y - 25 * k); g.lineTo(X + 3 * k, y - 18 * k); g.lineTo(X + 3 * k, y - 4 * k); g.lineTo(X + 6 * k, y); g.lineTo(X - 6 * k, y); g.lineTo(X - 3 * k, y - 4 * k); g.lineTo(X - 3 * k, y - 18 * k); g.fill(); }
     this.text('MISSILES', x - 98 * k, y - 11 * k, 12 * k, DIM, 'right'); this.text(`FLARES  ${G.flares}`, x + 6 * k, y - 44 * k, 13 * k, G.flares < 4 ? FOE : INK, 'right');
     const bw = 190 * k, f = p.hp / 100, by = y - 66 * k; g.fillStyle = 'rgba(243,238,226,.18)'; g.fillRect(x + 6 * k - bw, by, bw, 5 * k); g.fillStyle = f < 0.35 ? FOE : INK; g.fillRect(x + 6 * k - bw * f, by, bw * f, 5 * k); this.text('AIRFRAME ' + Math.ceil(p.hp), x + 6 * k, by - 12 * k, 12 * k, f < 0.35 ? FOE : INK, 'right');
   }
 
   radar(G, p, W, H, k) {
-    const g = this.g, R = 72 * k, cx = R + 28 * k, cy = H - R - 28 * k, range = 7000, hd = Math.atan2(p.fwd.x, -p.fwd.z); g.fillStyle = 'rgba(12,16,20,.38)'; g.beginPath(); g.arc(cx, cy, R, 0, 7); g.fill(); g.strokeStyle = DIM; g.lineWidth = 1; g.stroke(); g.beginPath(); g.arc(cx, cy, R / 2, 0, 7); g.stroke();
+    const g = this.g, T = this.touch, R = T ? Math.min(72 * k, Math.min(W, H) * 0.115) : 72 * k, cx = R + (T ? this.inset[3] + 14 : 28 * k), cy = T ? this.inset[0] + 94 * k + R : H - R - 28 * k, range = 7000, hd = Math.atan2(p.fwd.x, -p.fwd.z); g.fillStyle = 'rgba(12,16,20,.38)'; g.beginPath(); g.arc(cx, cy, R, 0, 7); g.fill(); g.strokeStyle = DIM; g.lineWidth = 1; g.stroke(); g.beginPath(); g.arc(cx, cy, R / 2, 0, 7); g.stroke();
     const dot = (q, c, s) => { const dx = q.x - p.p.x, dz = q.z - p.p.z, X = (dx * Math.cos(hd) + dz * Math.sin(hd)) / range, Y0 = (-dx * Math.sin(hd) + dz * Math.cos(hd)) / range, l = Math.hypot(X, Y0), m = l > 0.94 ? 0.94 / l : 1; g.fillStyle = c; g.beginPath(); g.arc(cx + X * m * R, cy + Y0 * m * R, s, 0, 7); g.fill(); };
     dot({ x: 60, z: 80 }, 'rgba(243,238,226,.35)', 6 * k); for (const c of G.crafts) if (c !== p && !c.dead) dot(c.p, c.team ? FOE : PAL, c.type === 'bomber' ? 5 * k : 3.2 * k); for (const m of G.missiles) dot(m.p, INK, 1.6 * k); this.line(INK, 1.8, cx - 5 * k, cy + 5 * k, cx, cy - 7 * k, cx + 5 * k, cy + 5 * k);
   }
 
   mission(G, W, H, k) {
-    const g = this.g, x = 30 * k; if (G.mode !== 'free') { this.text(`SCORE ${G.score}`, x, 36 * k, 15 * k, INK, 'left', 700); const n = G.crafts.filter((c) => c.team && !c.dead).length; this.text(n ? `${n} HOSTILE${n > 1 ? 'S' : ''}` : 'SKIES CLEAR', x, 58 * k, 13 * k, n ? FOE : PAL); this.text(`CITY ${G.city}%`, x, 79 * k, 13 * k, G.city < 50 ? FOE : DIM); }
+    const g = this.g, x = this.touch ? this.inset[3] + 14 : 30 * k, y = this.touch ? this.inset[0] + 20 * k : 36 * k; if (G.mode !== 'free') { this.text(`SCORE ${G.score}`, x, y, 15 * k, INK, 'left', 700); const n = G.crafts.filter((c) => c.team && !c.dead).length; this.text(n ? `${n} HOSTILE${n > 1 ? 'S' : ''}` : 'SKIES CLEAR', x, y + 22 * k, 13 * k, n ? FOE : PAL); this.text(`CITY ${G.city}%`, x, y + 43 * k, 13 * k, G.city < 50 ? FOE : DIM); }
     if (G.titleT > 0 && G.title) { const a = smooth(0, 0.6, G.titleT); g.globalAlpha = a; g.font = `800 ${56 * k}px "Saira Extra Condensed",sans-serif`; g.textAlign = 'center'; g.fillStyle = INK; g.fillText(G.title, W / 2, H * 0.235); g.globalAlpha = 1; }
     if (G.killT > 0) { g.globalAlpha = smooth(0, 0.4, G.killT); this.text(`${G.killName} DESTROYED`, W / 2, H * 0.33, 16 * k, HOT, 'center', 700); g.globalAlpha = 1; }
     if (G.mode === 'free' && G.player.dead) this.text('RESETTING', W / 2, H / 2, 18 * k, INK, 'center', 700);
   }
 
   warnings(G, W, H, k) {
-    if (G.sub) { const g = this.g, L = 230 * k, y0 = H * 0.125, f = G.air / AIR; this.text(G.sub.up ? 'SURFACING' : 'HIDDEN UNDER THE SEA', W / 2, y0, 19 * k, PAL, 'center', 700); g.fillStyle = 'rgba(243,238,226,.2)'; g.fillRect(W / 2 - L / 2, y0 + 16 * k, L, 6 * k); g.fillStyle = f < 0.3 ? HOT : PAL; g.fillRect(W / 2 - L / 2, y0 + 16 * k, L * f, 6 * k); if (!G.sub.up) this.text(`AIR ${G.air.toFixed(1)} S`, W / 2, y0 + 38 * k, 13 * k, INK, 'center'); return; }
-    if (G.unseen > 0) this.text('ENEMIES HAVE LOST YOU', W / 2, H * 0.655, 16 * k, PAL, 'center', 700);
-    const b = (G.time * 5) % 1 < 0.6, y = H * 0.66; const agl = G.player.p.y - Math.max(0, G.terrain.height(G.player.p.x, G.player.p.z));
-    if (G.warn === 3 && b) this.text('MISSILE   PRESS X FOR FLARES', W / 2, y, 19 * k, FOE, 'center', 700); else if (agl < 260 && G.player.v.y < -agl / 3.2 && b && G.deep && G.air > 1) this.text('SEA BELOW: DIVE IN TO HIDE', W / 2, y, 19 * k, PAL, 'center', 700); else if (agl < 260 && G.player.v.y < -agl / 3.2 && b && !G.deep) this.text('PULL UP', W / 2, y, 24 * k, FOE, 'center', 700); else if (G.bounds) this.text('LEAVING COMBAT AREA', W / 2, y, 17 * k, HOT, 'center', 700);
+    if (G.sub) { const g = this.g, L = 230 * k, y0 = this.touch ? this.inset[0] + (W < H ? 150 : 76) * k : H * 0.125, f = G.air / AIR; this.text(G.sub.up ? 'SURFACING' : 'HIDDEN UNDER THE SEA', W / 2, y0, 19 * k, PAL, 'center', 700); g.fillStyle = 'rgba(243,238,226,.2)'; g.fillRect(W / 2 - L / 2, y0 + 16 * k, L, 6 * k); g.fillStyle = f < 0.3 ? HOT : PAL; g.fillRect(W / 2 - L / 2, y0 + 16 * k, L * f, 6 * k); if (!G.sub.up) this.text(`AIR ${G.air.toFixed(1)} S`, W / 2, y0 + 38 * k, 13 * k, INK, 'center'); return; }
+    if (G.unseen > 0) this.text('ENEMIES HAVE LOST YOU', W / 2, H * (this.low - 0.08), 16 * k, PAL, 'center', 700);
+    const b = (G.time * 5) % 1 < 0.6, y = H * (this.low - 0.075); const agl = G.player.p.y - Math.max(0, G.terrain.height(G.player.p.x, G.player.p.z));
+    if (G.warn === 3 && b) this.text(this.touch ? 'MISSILE   TAP FLARES' : 'MISSILE   PRESS X FOR FLARES', W / 2, y, 19 * k, FOE, 'center', 700); else if (agl < 260 && G.player.v.y < -agl / 3.2 && b && G.deep && G.air > 1) this.text('SEA BELOW: DIVE IN TO HIDE', W / 2, y, 19 * k, PAL, 'center', 700); else if (agl < 260 && G.player.v.y < -agl / 3.2 && b && !G.deep) this.text('PULL UP', W / 2, y, 24 * k, FOE, 'center', 700); else if (G.bounds) this.text('LEAVING COMBAT AREA', W / 2, y, 17 * k, HOT, 'center', 700);
   }
 }
