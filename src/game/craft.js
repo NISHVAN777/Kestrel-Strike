@@ -24,7 +24,7 @@ export class Craft {
     this.ribbons = this.model.tips.map(() => { const r = new Ribbon(hero ? 90 : 60, hero ? 0.14 : 0.3); game.fx.add(r.mesh); return r; });
     this.reset();
   }
-  reset() { this.hp = this.t.hp; this.speed = 240; this.throttle = 0.6; this.ab = 0; this.rate = { pitch: 0, roll: 0, yaw: 0 }; this.ctl = { pitch: 0, roll: 0, yaw: 0, throttle: 0.6, ab: 0, brake: 0 }; this.g = 1; this.aoa = 0; this.mach = 0.7; this.dead = false; this.dying = 0; this.locked = 0; this.ai = { state: 'attack', t: 0, gun: 0, msl: 6 + Math.random() * 10, jink: new THREE.Vector3(), flare: 0 }; this.root.visible = this.fx.visible = true; this.ribbons.forEach((r) => r.clear()); }
+  reset() { this.hp = this.t.hp; this.speed = 240; this.throttle = 0.6; this.ab = 0; this.rate = { pitch: 0, roll: 0, yaw: 0 }; this.ctl = { pitch: 0, roll: 0, yaw: 0, throttle: 0.6, ab: 0, brake: 0 }; this.g = 1; this.aoa = 0; this.mach = 0.7; this.dead = false; this.wet = false; this.dying = 0; this.locked = 0; this.ai = { state: 'attack', t: 0, gun: 0, msl: 6 + Math.random() * 10, jink: new THREE.Vector3(), flare: 0 }; this.root.visible = this.fx.visible = true; this.ribbons.forEach((r) => r.clear()); }
   place(p, dir) { this.p.copy(p); this.q.setFromRotationMatrix(new THREE.Matrix4().lookAt(new THREE.Vector3(), dir, new THREE.Vector3(0, 1, 0))); this.v.copy(dir).setLength(this.speed); this.axes(); }
   axes() { this.fwd.set(0, 0, -1).applyQuaternion(this.q); this.up.set(0, 1, 0).applyQuaternion(this.q); this.right.set(1, 0, 0).applyQuaternion(this.q); }
 
@@ -48,10 +48,10 @@ export class Craft {
 
   visuals(dt, time, cam) {
     this.model.animate(time, this.ctl); this.fx.position.copy(this.p); this.fx.quaternion.copy(this.q); this.fx.updateMatrixWorld(true); this.root.updateMatrixWorld(true);
-    const near = this.p.distanceToSquared(cam) < 2.5e6; this.plume.set(this.type === 'bomber' ? 0 : this.ab, this.throttle); if (!near) this.plume.mesh.visible = false;
+    const near = this.p.distanceToSquared(cam) < 2.5e6; this.plume.set(this.type === 'bomber' ? 0 : this.ab, this.throttle); if (!near || this.wet) this.plume.mesh.visible = false;
     const humid = 1 - smooth(2600, 6000, this.p.y); // moist low air condenses first
-    if (this.vapor) { const G = smooth(3.4, 8.2, this.g) * (0.5 + 0.5 * humid); this.vapor.set(near ? G : 0, near ? smooth(0.94, 1.0, this.mach) * smooth(1.13, 1.03, this.mach) * humid : 0, near ? smooth(0.075, 0.2, this.aoa) * humid : 0); this.gv = G; }
-    const alpha = clamp(smooth(2.2, 5.5, this.g) + smooth(4600, 6200, this.p.y) * 0.8, 0, 1) * (this.type === 'bomber' ? 0.6 : 1);
+    if (this.vapor) { const G = this.wet ? 0 : smooth(3.4, 8.2, this.g) * (0.5 + 0.5 * humid); this.vapor.set(near ? G : 0, near && !this.wet ? smooth(0.94, 1.0, this.mach) * smooth(1.13, 1.03, this.mach) * humid : 0, near && !this.wet ? smooth(0.075, 0.2, this.aoa) * humid : 0); this.gv = G; }
+    const alpha = this.wet ? 0 : clamp(smooth(2.2, 5.5, this.g) + smooth(4600, 6200, this.p.y) * 0.8, 0, 1) * (this.type === 'bomber' ? 0.6 : 1);
     this.model.tips.forEach((t, i) => this.ribbons[i].update(dt, e.copy(t).applyQuaternion(this.q).add(this.p), alpha, cam));
   }
   hide() { this.root.visible = this.fx.visible = false; this.ribbons.forEach((r) => { r.mesh.visible = false; }); }

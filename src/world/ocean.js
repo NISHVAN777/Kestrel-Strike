@@ -94,6 +94,10 @@ export class Ocean {
           vec4 s0=texture(uS0,vB/${SIZES[0]}.), s1=texture(uS1,vB/${SIZES[1]}.), s2=texture(uS1,vB.yx/23.7+.37), s3=texture(uS0,vB.yx/3170.+.21);
           float f1=smoothstep(5000.,300.,dist), f2=smoothstep(900.,40.,dist);
           vec2 sl=s0.xy+s1.xy*mix(.35,1.,f1)+s2.xy*.45*f2+s3.xy*.35; float bed=heightAt(vB); float calm=mix(.35,1.,smoothstep(0.,-22.,bed)); sl*=calm;
+          if(uUnder>.5){ // seen from below: a bright window straight up, total internal reflection around it
+            vec3 I=-V, n=normalize(vec3(-sl.x,1.,-sl.y)), T=refract(I,-n,1.33), body=seaColor(vec3(0,.25,0)), u=body;
+            if(dot(T,T)>.1){ float f=pow(1.-clamp(dot(T,n),0.,1.),4.); vec3 s=dz<1.?textureLod(uSceneTex,uv,0.).rgb:skyColor(T,1.)+uSunColor*(pow(max(dot(T,uSunDir),0.),900.)*9.+pow(max(dot(T,uSunDir),0.),60.)*.25); u=mix(s*.85,body,f); }
+            u+=uSunColor*ripple(vB/34.)*.035; o=vec4(seaView(u,I,dist,gl_FragCoord.xy),1.); return; }
           // unresolved slope variance becomes roughness, so far water keeps a broad sun glitter
           float var=max(0.,s0.w-dot(s0.xy,s0.xy))+max(0.,s1.w-dot(s1.xy,s1.xy))+(1.-f1)*.012; float rough=clamp(sqrt(.012+var*.55*calm),.1,.42);
           vec3 N=normalize(vec3(-sl.x,1.,-sl.y)); if(dot(N,V)<.02) N=normalize(N+V*(.02-dot(N,V))*1.05);
