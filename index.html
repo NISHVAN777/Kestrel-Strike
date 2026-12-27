@@ -33,6 +33,7 @@
     <div><dt>Left click or F</dt><dd>Cannon</dd></div>
     <div><dt>Right click or Space</dt><dd>Missile (hold a target to lock)</dd></div>
     <div><dt>X</dt><dd>Flares</dd></div>
+    <div><dt>Fly into the sea</dt><dd>Hide for 5 seconds (Shift leaps out)</dd></div>
     <div><dt>T</dt><dd>Next target</dd></div>
     <div><dt>C, V</dt><dd>Change view, look back</dd></div>
     <div><dt>1 2</dt><dd>Answer the radio</dd></div>
@@ -66,7 +67,23 @@
   <div id="radio" hidden><b id="radio-who"></b><span id="radio-text"></span></div>
   <div id="choice" hidden></div>
 </div>
-<div id="hint" hidden><kbd>Mouse</kbd> steer <kbd>Shift</kbd> afterburner <kbd>Click</kbd> cannon <kbd>Space</kbd> missile <kbd>X</kbd> flares</div>
+<aside id="guide" hidden aria-label="Controls">
+  <h3>Controls</h3>
+  <dl>
+    <div><dt>Mouse</dt><dd>Steer</dd></div>
+    <div><dt>W S</dt><dd>Faster, slower</dd></div>
+    <div><dt>Shift</dt><dd>Afterburner</dd></div>
+    <div><dt>Ctrl</dt><dd>Air brake</dd></div>
+    <div><dt>Click</dt><dd>Cannon</dd></div>
+    <div><dt>Space</dt><dd>Missile</dd></div>
+    <div><dt>X</dt><dd>Flares</dd></div>
+    <div><dt>T</dt><dd>Next target</dd></div>
+    <div><dt>C</dt><dd>Change view</dd></div>
+    <div><dt>P</dt><dd>Pause</dd></div>
+    <div class="sea"><dt>Fly into sea</dt><dd>Hide for 5 s</dd></div>
+  </dl>
+  <i id="guide-bar"></i>
+</aside>
 
 <div id="loading"><h1>Kestrel<br>Strike</h1><div class="track"><i id="load-bar"></i></div><p id="load-text">Loading</p></div>
 <script type="module" src="/src/main.js"></script>

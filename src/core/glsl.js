@@ -29,7 +29,7 @@ export const COMMON = /* glsl */ `
 #define CITY_C vec2(${CITY.x.toFixed(1)}, ${CITY.z.toFixed(1)})
 #define CLOUD_B ${CLOUD.bottom.toFixed(1)}
 #define CLOUD_T ${CLOUD.top.toFixed(1)}
-uniform float uTime, uNight, uCoverage;
+uniform float uTime, uNight, uCoverage, uUnder;
 uniform vec3 uSunDir, uSunColor, uAmbSky, uAmbGround, uCam;
 uniform sampler2D uSkyTex, uWeather, uHeightMap, uLandTex, uNoiseTex, uCityH;
 vec2 skyUV(vec3 d){ return vec2(atan(d.z, d.x)*.15915494+.5, asin(clamp(d.y,-1.,1.))*.31830989+.5); }
@@ -65,6 +65,14 @@ float cityShadow(vec3 p){
     s = min(s, 1.-clamp((h-q.y)/14.,0.,1.)); t *= 1.42; }
   return s;
 }
+// Under water: colour of the open sea, absorption along the ray, and sun shafts broken up by the waves above.
+vec3 sunInSea(){ return -refract(-uSunDir, vec3(0,1,0), .75); }
+float ripple(vec2 q){ float a=textureLod(uNoiseTex,q+uTime*vec2(.011,.007),0.).r, b=textureLod(uNoiseTex,q*1.27+.4-uTime*vec2(.009,.012),0.).r; return pow(max(1.-abs(a-b)*5.,0.),4.); }
+vec3 seaColor(vec3 r){ return vec3(.012,.085,.105)*(uAmbSky*2.2+uSunColor*max(uSunDir.y,.15)*.55)*mix(.3,1.5,smoothstep(-.8,.9,r.y)); }
+vec3 seaView(vec3 c, vec3 r, float D, vec2 px){
+  vec3 T=exp(-D*vec3(.055,.017,.013)); c=c*T+seaColor(r)*(1.-T); vec3 L=sunInSea(); float s=0., j=ign(px+fract(uTime*5.)*31.);
+  for(int i=0;i<12;i++){ float t=(float(i)+j)*6.; if(t>D) break; vec3 p=uCam+r*t; if(p.y>0.) break; vec2 q=p.xz-L.xz/L.y*p.y; s+=smoothstep(.5,.78,textureLod(uNoiseTex,q/95.+uTime*.006,0.).r)*exp(-t*.022+p.y*.035); }
+  return c+uSunColor*vec3(.35,.85,.9)*s*.024*(.6+2.*pow(max(dot(r,L),0.),4.)); }
 float ggx(vec3 N, vec3 V, vec3 L, float r, float f0){
   vec3 H = normalize(V+L); float a=r*r, a2=a*a; float nh=max(dot(N,H),0.), nl=max(dot(N,L),0.), nv=max(dot(N,V),1e-3), vh=max(dot(V,H),0.);
   float d = nh*nh*(a2-1.)+1.; float D=a2/(PI*d*d); float k=a*.5; float G=1./((nl*(1.-k)+k)*(nv*(1.-k)+k)*4.);

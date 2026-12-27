@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { clamp, smooth } from '../core/gfx.js';
-import { MAX_MSL } from './game.js';
+import { MAX_MSL, AIR } from './game.js';
 
 const INK = '#f3eee2', HOT = '#ff5a26', FOE = '#ff5449', PAL = '#8fe3d0', DIM = 'rgba(243,238,226,.72)';
 const v = new THREE.Vector3(), w = new THREE.Vector3();
@@ -16,7 +16,7 @@ export class HUD {
   draw(G, cam) {
     const g = this.g; if (this.c.width !== Math.floor(innerWidth * this.d)) this.resize(); g.setTransform(this.d, 0, 0, this.d, 0, 0); g.clearRect(0, 0, this.w, this.h); if (!this.on || G.mode === 'menu') return;
     this.cam = cam; const p = G.player, W = this.w, H = this.h, k = clamp(H / 900, 0.72, 1.25); g.shadowColor = 'rgba(0,0,0,.8)'; g.shadowBlur = 0; g.shadowOffsetX = g.shadowOffsetY = 1.2; g.lineCap = 'butt'; g.textBaseline = 'middle';
-    if (!p.dead) { this.boresight(G, p, k); this.tapes(G, p, W, H, k); this.targets(G, p, W, H, k); this.stores(G, p, W, H, k); this.warnings(G, W, H, k); }
+    if (!p.dead) { this.boresight(G, p, k); this.tapes(G, p, W, H, k); this.targets(G, p, W, H, k); this.stores(G, p, W, H, k); if (!G.result) this.guide(G, p, W, H, k); this.warnings(G, W, H, k); }
     this.radar(G, p, W, H, k); this.mission(G, W, H, k);
   }
 
@@ -45,10 +45,31 @@ export class HUD {
       if (c === p || c.dead) continue; const s = this.proj(c.p), d = c.p.distanceTo(p.p), foe = c.team === 1, main = c === G.target, col = foe ? FOE : PAL;
       if (s.on) { const r = clamp((c.type === 'bomber' ? 26000 : 13000) / d, 9, 60) * k; g.strokeStyle = col; g.lineWidth = main ? 2 : 1.2; const q = r * 0.4; for (const [x, y] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { g.beginPath(); g.moveTo(s.x + x * r, s.y + y * (r - q)); g.lineTo(s.x + x * r, s.y + y * r); g.lineTo(s.x + x * (r - q), s.y + y * r); g.stroke(); } if (main || !foe || d < 2500) this.text(c.t.name, s.x, s.y - r - 11 * k, 11 * k, col, 'center', main ? 700 : 400); this.text((d / 1000).toFixed(1), s.x, s.y + r + 11 * k, 11 * k, col, 'center');
         if (main) { g.fillStyle = 'rgba(0,0,0,.4)'; g.fillRect(s.x - 22, s.y + r + 20 * k, 44, 3); g.fillStyle = col; g.fillRect(s.x - 22, s.y + r + 20 * k, 44 * clamp(c.hp / c.t.hp, 0, 1), 3); if (G.lockT > 0) { const e = r + (1 - G.lockT) * 60 + 7, a = (1 - G.lockT) * 2.4 + Math.PI / 4, hot = G.lockT >= 1; g.save(); g.translate(s.x, s.y); g.rotate(a); g.strokeStyle = hot ? HOT : INK; g.lineWidth = hot ? 2.6 : 1.4; g.strokeRect(-e * 0.78, -e * 0.78, e * 1.56, e * 1.56); g.restore(); if (hot) this.text('LOCK', s.x + e * 1.2, s.y, 13 * k, HOT, 'left', 700); } } }
-      else if (foe) { let x = s.x - W / 2, y = s.y - H / 2; if (!s.ok) { x = -x; y = -y; } const a = Math.atan2(y, x), R = Math.min(W, H) * 0.39, X = W / 2 + Math.cos(a) * R * 1.25, Y0 = H / 2 + Math.sin(a) * R; g.save(); g.translate(X, Y0); g.rotate(a); g.fillStyle = col; g.globalAlpha = main ? 1 : 0.55; g.beginPath(); g.moveTo(11, 0); g.lineTo(-5, -7); g.lineTo(-2, 0); g.lineTo(-5, 7); g.fill(); g.restore(); if (main) this.text((d / 1000).toFixed(1), X - Math.cos(a) * 24, Y0 - Math.sin(a) * 20, 11 * k, col, 'center'); }
+      else if (foe && !main) { let x = s.x - W / 2, y = s.y - H / 2; if (!s.ok) { x = -x; y = -y; } const a = Math.atan2(y, x), R = Math.min(W, H) * 0.39, X = W / 2 + Math.cos(a) * R * 1.25, Y0 = H / 2 + Math.sin(a) * R; g.save(); g.translate(X, Y0); g.rotate(a); g.fillStyle = col; g.globalAlpha = main ? 1 : 0.55; g.beginPath(); g.moveTo(11, 0); g.lineTo(-5, -7); g.lineTo(-2, 0); g.lineTo(-5, 7); g.fill(); g.restore(); this.text((d / 1000).toFixed(1), X - Math.cos(a) * 22, Y0 - Math.sin(a) * 18, 11 * k, col, 'center'); }
     }
     if (G.lead) { const l = this.proj(G.lead); if (l.on) { g.strokeStyle = HOT; g.lineWidth = 2; g.beginPath(); g.arc(l.x, l.y, 8 * k, 0, 7); g.stroke(); g.fillStyle = HOT; g.fillRect(l.x - 1.5, l.y - 1.5, 3, 3); } }
     for (const m of G.missiles) if (m.target === p) { const s = this.proj(m.p); if (s.on) { this.line(FOE, 2, s.x, s.y - 10, s.x + 9, s.y + 6, s.x - 9, s.y + 6, s.x, s.y - 10); this.text(String(Math.round(m.p.distanceTo(p.p))), s.x, s.y + 18, 11, FOE, 'center', 700); } }
+  }
+
+  /** What to do next to win the fight: a big arrow toward the target and one short instruction. */
+  advice(G, p) {
+    const T = G.target; if (!T || T.dead) return null; const d = w.copy(T.p).sub(p.p).length(), off = p.fwd.angleTo(w);
+    const turn = ((Math.atan2(w.x, -w.z) - Math.atan2(p.fwd.x, -p.fwd.z)) * 57.3 + 540) % 360 - 180, rise = (Math.asin(clamp(w.y / d, -1, 1)) - Math.asin(clamp(p.fwd.y, -1, 1))) * 57.3;
+    const tail = !G.sub && !(G.unseen > 0) && off > 1.2 && G.crafts.some((c) => c.team === 1 && !c.dead && c.type !== 'bomber' && c.p.distanceToSquared(p.p) < 1.7e6 && p.fwd.angleTo(v.copy(c.p).sub(p.p)) > 2 && c.fwd.angleTo(v.negate()) < 0.3);
+    if (tail) return ['ENEMY BEHIND YOU', 'Turn hard, or dive into the sea to hide', FOE];
+    if (off > 0.36) { if (Math.abs(turn) > 150) return ['TURN AROUND', 'Target is behind you', INK]; if (Math.abs(turn) > 14) return [turn < 0 ? 'TURN LEFT' : 'TURN RIGHT', Math.round(Math.abs(turn) / 5) * 5 + '\u00b0 to target', INK]; return [rise > 0 ? 'CLIMB' : 'NOSE DOWN', rise > 0 ? 'Target is above you' : 'Target is below you', INK]; }
+    if (G.sub) return ['TARGET AHEAD', 'Press Shift to leap out and strike', PAL];
+    if (d < 1300 && G.lead) return ['IN GUN RANGE', 'Aim at the orange circle and hold click', HOT];
+    if (d > 4200) return ['CLOSE IN', 'Hold Shift, ' + (d / 1000).toFixed(1) + ' km to target', INK];
+    if (G.msl <= 0) return ['CLOSE IN', 'Missiles reloading, use the cannon', INK];
+    return G.lockT >= 1 ? ['LOCKED', 'Press Space to fire a missile', HOT] : ['HOLD STEADY', 'Keep the target near the center to lock', INK];
+  }
+  guide(G, p, W, H, k) {
+    const T = G.target, g = this.g, now = G.time; let a = this.advice(G, p);
+    if (a && this.tip && a[0] !== this.tip[0] && now > this.tipT && now - this.tipT < 0.5) a = this.tip; else if (!this.tip || !a || a[0] !== this.tip[0]) this.tipT = now; // no flicker between two tips
+    this.tip = a; if (!a || G.choice) return;
+    if (T) { w.copy(T.p).applyMatrix4(this.cam.matrixWorldInverse); const s = this.proj(T.p); w.copy(T.p).applyMatrix4(this.cam.matrixWorldInverse); if (!s.on) { const ang = Math.atan2(-w.y, w.x), R = Math.min(W, H) * 0.25, d = T.p.distanceTo(p.p), pulse = 1 + 0.1 * Math.sin(now * 7); g.save(); g.translate(W / 2 + Math.cos(ang) * R, H / 2 + Math.sin(ang) * R); g.save(); g.rotate(ang); g.scale(k * pulse, k * pulse); g.fillStyle = FOE; g.beginPath(); g.moveTo(34, 0); g.lineTo(-10, -25); g.lineTo(2, 0); g.lineTo(-10, 25); g.fill(); g.restore(); this.text(T.t.name + ' ' + (d / 1000).toFixed(1) + ' KM', -Math.cos(ang) * 14 * k, (Math.sin(ang) > 0.3 ? -40 : 42) * k, 13 * k, FOE, 'center', 700); g.restore(); } }
+    if (G.warn === 3) return; g.font = `700 ${30 * k}px "Saira Extra Condensed",sans-serif`; g.textAlign = 'center'; g.fillStyle = a[2]; g.fillText(a[0], W / 2, H * 0.735); this.text(a[1], W / 2, H * 0.735 + 25 * k, 13 * k, INK, 'center');
   }
 
   stores(G, p, W, H, k) {
@@ -71,7 +92,9 @@ export class HUD {
   }
 
   warnings(G, W, H, k) {
-    const b = (G.time * 5) % 1 < 0.6, y = H * 0.68; const agl = G.player.p.y - Math.max(0, G.terrain.height(G.player.p.x, G.player.p.z));
-    if (G.warn === 3 && b) this.text('MISSILE   PRESS X FOR FLARES', W / 2, y, 19 * k, FOE, 'center', 700); else if (agl < 260 && G.player.v.y < -agl / 3.2 && b) this.text('PULL UP', W / 2, y, 24 * k, FOE, 'center', 700); else if (G.bounds) this.text('LEAVING COMBAT AREA', W / 2, y, 17 * k, HOT, 'center', 700);
+    if (G.sub) { const g = this.g, L = 230 * k, y0 = H * 0.125, f = G.air / AIR; this.text(G.sub.up ? 'SURFACING' : 'HIDDEN UNDER THE SEA', W / 2, y0, 19 * k, PAL, 'center', 700); g.fillStyle = 'rgba(243,238,226,.2)'; g.fillRect(W / 2 - L / 2, y0 + 16 * k, L, 6 * k); g.fillStyle = f < 0.3 ? HOT : PAL; g.fillRect(W / 2 - L / 2, y0 + 16 * k, L * f, 6 * k); if (!G.sub.up) this.text(`AIR ${G.air.toFixed(1)} S`, W / 2, y0 + 38 * k, 13 * k, INK, 'center'); return; }
+    if (G.unseen > 0) this.text('ENEMIES HAVE LOST YOU', W / 2, H * 0.655, 16 * k, PAL, 'center', 700);
+    const b = (G.time * 5) % 1 < 0.6, y = H * 0.66; const agl = G.player.p.y - Math.max(0, G.terrain.height(G.player.p.x, G.player.p.z));
+    if (G.warn === 3 && b) this.text('MISSILE   PRESS X FOR FLARES', W / 2, y, 19 * k, FOE, 'center', 700); else if (agl < 260 && G.player.v.y < -agl / 3.2 && b && G.deep && G.air > 1) this.text('SEA BELOW: DIVE IN TO HIDE', W / 2, y, 19 * k, PAL, 'center', 700); else if (agl < 260 && G.player.v.y < -agl / 3.2 && b && !G.deep) this.text('PULL UP', W / 2, y, 24 * k, FOE, 'center', 700); else if (G.bounds) this.text('LEAVING COMBAT AREA', W / 2, y, 17 * k, HOT, 'center', 700);
   }
 }

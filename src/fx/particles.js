@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { shared, material, passMaterial, pass, target } from '../core/gfx.js';
 
 const S = 128, MAX = S * S, Q = 1500;
-export const P = { SMOKE: 0, FIRE: 1, SPARK: 2, TRAIL: 3, DEBRIS: 4, SPLASH: 5, FLARE: 6, FLASH: 7 };
+export const P = { SMOKE: 0, FIRE: 1, SPARK: 2, TRAIL: 3, DEBRIS: 4, SPLASH: 5, FLARE: 6, FLASH: 7, BUBBLE: 8 };
 const OUT = `layout(location=0) out vec4 o0; layout(location=1) out vec4 o1; layout(location=2) out vec4 o2;`;
 
 /** 16k particles simulated entirely on the GPU: drag, buoyancy, curl turbulence, terrain and sea collision. */
@@ -16,9 +16,9 @@ export class Particles {
       vec3 curl(vec3 p){ return vec3(cos(p.x*1.2+p.y*.8)*.8-cos(p.z*1.1+p.x*.9)*1.1, cos(p.y*1.3+p.z*.7)*.7-cos(p.x*1.2+p.y*.8)*1.2, cos(p.z*1.1+p.x*.9)*.9-cos(p.y*1.3+p.z*.7)*1.3); }
       void main(){ ivec2 i=ivec2(gl_FragCoord.xy); vec4 p=texelFetch(t0,i,0), v=texelFetch(t1,i,0), c=texelFetch(t2,i,0); o2=c; if(p.w>=v.w){ o0=p; o1=v; return; }
         int ty=int(c.x+.5); float drag=1.6, g=0., tb=0.;
-        if(ty==${P.SMOKE}){ drag=1.1; g=5.; tb=9.; } else if(ty==${P.FIRE}){ drag=1.9; g=7.; tb=12.; } else if(ty==${P.SPARK}){ drag=.35; g=-14.; } else if(ty==${P.TRAIL}){ drag=2.2; g=.4; tb=2.2; } else if(ty==${P.DEBRIS}){ drag=.12; g=-11.; } else if(ty==${P.SPLASH}){ drag=.7; g=-13.; tb=2.; } else if(ty==${P.FLARE}){ drag=.7; g=-9.; }
+        if(ty==${P.SMOKE}){ drag=1.1; g=5.; tb=9.; } else if(ty==${P.FIRE}){ drag=1.9; g=7.; tb=12.; } else if(ty==${P.SPARK}){ drag=.35; g=-14.; } else if(ty==${P.TRAIL}){ drag=2.2; g=.4; tb=2.2; } else if(ty==${P.DEBRIS}){ drag=.12; g=-11.; } else if(ty==${P.SPLASH}){ drag=.7; g=-13.; tb=2.; } else if(ty==${P.FLARE}){ drag=.7; g=-9.; } else if(ty==${P.BUBBLE}){ drag=2.4; g=16.; tb=9.; }
         v.y+=g*uDt; v.xyz+=(curl(p.xyz*.05+uTime*.35+c.w*3.)*.65+curl(p.xyz*.16-uTime*.6)*.35)*tb*uDt; v.xyz*=exp(-drag*uDt); p.xyz+=v.xyz*uDt; p.w+=uDt;
-        float h=max(heightAt(p.xz),0.); if(p.y<h+.5){ p.y=h+.5; if(h<=0.&&ty!=${P.FIRE}&&ty!=${P.SMOKE}) p.w=v.w; v.y=abs(v.y)*.32; v.xz*=.6; }
+        float h=max(heightAt(p.xz),0.); if(ty==${P.BUBBLE}){ if(p.y>-.5) p.w=v.w; } else if(p.y<h+.5){ p.y=h+.5; if(h<=0.&&ty!=${P.FIRE}&&ty!=${P.SMOKE}) p.w=v.w; v.y=abs(v.y)*.32; v.xz*=.6; }
         o0=p; o1=v; }`, { t0: { value: null }, t1: { value: null }, t2: { value: null }, uDt: { value: 0 } });
     // Emission: each new particle is a one-pixel point drawn into the state textures.
     const g = this.eg = new THREE.BufferGeometry(); this.arr = ['aP', 'aV', 'aC'].map((k) => { const t = new THREE.BufferAttribute(new Float32Array(Q * 4), 4).setUsage(THREE.DynamicDrawUsage); g.setAttribute(k, t); return t; });
@@ -36,7 +36,7 @@ export class Particles {
           else { float a=c.w*6.283+(c.w-.5)*p.w*1.2; q=mat2(cos(a),-sin(a),sin(a),cos(a))*q; vW=p.xyz+(R*q.x+U*q.y)*s; }
           vec4 e=viewMatrix*vec4(vW,1.); vZ=-e.z; gl_Position=projectionMatrix*e; }`,
       frag: /* glsl */ `in vec2 vQ; flat in vec4 vI; in vec3 vW; in float vZ; flat in float vHeat; out vec4 o;
-        void main(){ int ty=int(vI.x+.5); float k=vI.y, r=length(vQ); if(r>1.) discard; float zo=linDepth(textureLod(uDepthTex,gl_FragCoord.xy/uRes,0.).r); float soft=clamp((zo-vZ)/max(vI.w*.6,.3),0.,1.)*smoothstep(.5,4.,vZ); if(soft<=0.) discard;
+        void main(){ int ty=int(vI.x+.5); float k=vI.y, r=length(vQ); if(r>1.) discard; float zo=linDepth(textureLod(uDepthTex,gl_FragCoord.xy/uRes,0.).r); float soft=clamp((zo-vZ)/max(vI.w*.6,.3),0.,1.)*(ty==${P.SPLASH}?smoothstep(5.,30.,vZ)*.9+.1*smoothstep(1.,5.,vZ):smoothstep(.5,4.,vZ)); if(soft<=0.) discard;
           vec3 V=normalize(uCam-vW); float n=texture(uNoiseTex,vQ*.17+vI.z*7.+k*.05).r*.65+texture(uNoiseTex,vQ*.41+vI.z*3.1-k*.08).r*.35; vec3 c=vec3(0); float a=0.;
           float body=smoothstep(1.,.25,r+(n-.5)*1.25); vec3 sun=uSunColor*(.16+.30*pow(max(dot(-V,uSunDir),0.),5.)); vec3 U=vec3(viewMatrix[0][1],viewMatrix[1][1],viewMatrix[2][1]); float lit=.72+.4*vQ.y*n;
           if(ty==${P.SMOKE}){ a=body*.6*(1.-k)*(1.-k)*smoothstep(.02,.22,k); c=(uAmbSky*.55+sun*.7)*mix(.12,.5,k)*lit*(.55+.9*n)*a+vec3(2.2,.6,.12)*body*exp(-k*16.)*.5; }
@@ -46,6 +46,7 @@ export class Particles {
           else if(ty==${P.DEBRIS}){ a=step(max(abs(vQ.x),abs(vQ.y)),.7)*(1.-smoothstep(.8,1.,k)); c=(uAmbSky+sun)*.09*a+vec3(3.,.7,.1)*a*exp(-k*4.); }
           else if(ty==${P.SPLASH}){ a=body*.6*(1.-k); c=(uAmbSky*1.0+sun*1.1)*a; }
           else if(ty==${P.FLARE}){ float g=exp(-r*r*7.); c=vec3(16.,9.,4.5)*(g+exp(-r*r*70.)*5.)*(1.-k*k); }
+          else if(ty==${P.BUBBLE}){ a=smoothstep(.45,.95,r)*smoothstep(1.,.9,r)*.3+smoothstep(.4,.0,length(vQ-vec2(-.3,.35)))*.7; a*=1.-k*k; c=(uAmbSky*.9+sun*.6)*a; a*=.5; }
           else { float g=exp(-r*r*5.)*(1.-r); c=vec3(20.,11.,5.5)*g*pow(1.-k,2.5); }
           vec3 T=fogT(uCam,vW); c=c*T+fogColor(-V)*(1.-T)*a; o=vec4(c*soft,a*soft); }` })); m.frustumCulled = false; m.renderOrder = 3; this.group.add(m);
   }
@@ -61,6 +62,9 @@ export class Particles {
     this.burst(P.SPARK, p, 60 * size | 0, 130 * size, 1.5, 0.28, 0.1, k); this.burst(P.DEBRIS, p, 22 * size | 0, 75 * size, 4, 0.7, 0.5, k, 10);
   }
   splash(p, n = 40, s = 1) { for (let i = 0; i < n; i++) this.emit(P.SPLASH, p.x + (Math.random() - 0.5) * 9 * s, 1, p.z + (Math.random() - 0.5) * 9 * s, (Math.random() - 0.5) * 18 * s, (12 + Math.random() * 38) * s, (Math.random() - 0.5) * 18 * s, 1 + Math.random() * 1.6, 1.4 * s, 9 * s); }
+
+  /** Sheet of spray thrown along with a jet that is entering or leaving the sea. */
+  spray(p, v, n = 90) { for (let i = 0; i < n; i++) { const k = 0.35 + Math.random() * 0.75, a = Math.random() * 6.283, r = 3 + Math.random() * 6; this.emit(P.SPLASH, p.x + Math.cos(a) * r, 1, p.z + Math.sin(a) * r, v.x * k + Math.cos(a) * 14, 8 + Math.random() * 34, v.z * k + Math.sin(a) * 14, 0.5 + Math.random() * 0.8, 0.25, 1.9); } }
 
   update(dt) {
     const R = this.renderer; if (this.n) { for (const a of [...this.arr, this.slots]) a.needsUpdate = true; this.eg.setDrawRange(0, this.n); R.setRenderTarget(this.a); R.render(this.es, this.ec); this.n = 0; }

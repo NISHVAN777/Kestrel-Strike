@@ -29,9 +29,11 @@ Add `#debug` to the URL of a build to expose `window.__game` for testing.
 | Volumetric clouds | `src/world/clouds.js` |
 | God rays, bloom, anamorphic lens | `src/post/pipeline.js` |
 | Flight, AI, weapons, camera | `src/game/craft.js`, `src/game/game.js` |
+| Sea dive (hide under water) | `src/game/game.js` (`dive`, `swim`), `src/core/glsl.js` (`seaView`) |
+| Combat guide, HUD | `src/game/hud.js` |
 | Branching mission | `src/game/story.js` |
 
 ## Branches
 
 `main` holds releases, `develop` integrates, and each area was built on its own branch:
-`feature/world`, `feature/rendering`, `feature/aircraft`, `feature/gameplay`.
+`feature/world`, `feature/rendering`, `feature/aircraft`, `feature/gameplay`, `feature/sea-dive`.

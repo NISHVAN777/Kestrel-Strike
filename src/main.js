@@ -45,11 +45,11 @@ async function boot() {
   setTime(TIMES[save.time] ? save.time : 'golden'); setQuality(QUALITY[save.quality] ? save.quality : 'medium');
 
   // ---------- menus ----------
-  let paused = false, ended = false; const show = (id) => { document.querySelectorAll('.panel').forEach((p) => { p.hidden = p.id !== id; }); document.body.classList.toggle('playing', !id); input.capture = !id; };
-  const play = (mode) => { audio.start(); audio.mute(!!save.mute); game.begin(mode); paused = ended = false; show(null); input.end(); input.seen = false; input.lock(); $('#hint').hidden = false; clearTimeout(play.t); play.t = setTimeout(() => { $('#hint').hidden = true; }, 11000); };
+  let paused = false, ended = false, guideT = 0; const show = (id) => { document.querySelectorAll('.panel').forEach((p) => { p.hidden = p.id !== id; }); document.body.classList.toggle('playing', !id); input.capture = !id; };
+  const play = (mode) => { audio.start(); audio.mute(!!save.mute); game.begin(mode); paused = ended = false; show(null); input.end(); input.seen = false; input.lock(); guideT = 10; $('#guide').hidden = false; };
   const pause = () => { if (game.mode === 'menu' || ended || paused) return; paused = true; input.unlock(); show('pause'); audio.ctx?.suspend(); $('#resume').focus(); };
   const resume = () => { paused = false; show(null); audio.ctx?.resume(); input.end(); input.seen = false; input.lock(); };
-  const menu = () => { input.unlock(); paused = ended = false; game.toMenu(); audio.ctx?.resume(); show('menu'); };
+  const menu = () => { input.unlock(); paused = ended = false; guideT = 0; $('#guide').hidden = true; game.toMenu(); audio.ctx?.resume(); show('menu'); };
   input.onUnlock = pause; document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });
   const act = { mission: () => play('mission'), endless: () => play('endless'), free: () => play('free'), resume, menu, restart: () => play(game.mode), controls: () => { $('#controls').hidden = !$('#controls').hidden; }, continue: () => play('endless') };
   document.addEventListener('click', (e) => { const b = e.target.closest('[data-act]'); if (b) { act[b.dataset.act]?.(); return; } const c = e.target.closest('[data-choice]'); if (c) game.choose(+c.dataset.choice); });
@@ -68,13 +68,13 @@ async function boot() {
   let last = performance.now(), fps = 60, beaconT = 0; const step = (dt, draw = true) => {
     if (!paused) {
       if (game.mode !== 'menu') { if (input.hit('Escape', 'KeyP')) pause(); if (input.hit('KeyM')) { save.mute = !save.mute; audio.mute(save.mute); store(); } if (input.hit('KeyH')) hud.on = !hud.on; }
-      const sdt = dt * (ended ? 0.35 : 1); shared.uTime.value += sdt; game.update(sdt, input); const p = game.player.p; sun.target.position.copy(p); sun.position.copy(p).addScaledVector(shared.uSunDir.value, 40);
+      const sdt = dt * (ended ? 0.35 : 1); shared.uTime.value += sdt; game.update(sdt, input); if (guideT > 0) { guideT -= dt; $('#guide-bar').style.transform = `scaleX(${Math.max(0, guideT / 10)})`; $('#guide').classList.toggle('out', guideT < 0.5); if (guideT <= 0) $('#guide').hidden = true; } const p = game.player.p; sun.target.position.copy(p); sun.position.copy(p).addScaledVector(shared.uSunDir.value, 40);
       if ((beaconT -= sdt) < 0) { beaconT = 1.5; for (const b of beacons) if (camera.position.distanceToSquared(p.set ? new THREE.Vector3(...b) : p) < 3.6e7) particles.emit(7, b[0], b[1], b[2], 0, 0, 0, 0.8, 9, 5); }
       input.end();
     } else if (input.hit('KeyP')) { input.end(); resume(); } else input.end();
     if (!draw) return;
     if (pipe.dirty) { pipe.clouds = clouds; clouds.steps = pipe.q.steps; ocean.ssrSteps.value = pipe.q.ssr; pipe.resize(); }
-    camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); camera.updateMatrixWorld(true); shared.uCam.value.copy(camera.position); shared.uViewProj.value.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse); shared.uInvViewProj.value.copy(shared.uViewProj.value).invert();
+    camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); camera.updateMatrixWorld(true); shared.uCam.value.copy(camera.position); const under = game.mode !== 'menu' && camera.position.y < 0; shared.uUnder.value = under ? 1 : 0; pipe.fxParams.wet.value += ((under ? 1 : 0) - pipe.fxParams.wet.value) * Math.min(1, dt * 6); pipe.fxParams.drip.value = under ? 0 : game.drip; shared.uViewProj.value.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse); shared.uInvViewProj.value.copy(shared.uViewProj.value).invert();
     terrain.update(camera.position); if (!paused) { ocean.simulate(); particles.update(dt); }
     pipe.fxParams.hurt.value = game.hurt + (game.player.hp < 30 && !game.player.dead && game.mode !== 'menu' ? 0.25 + 0.15 * Math.sin(game.time * 6) : 0); pipe.fxParams.bars.value += ((game.mode === 'menu' || game.player.dead || ended ? 0.055 : 0) - pipe.fxParams.bars.value) * Math.min(1, dt * 3);
     pipe.render({ scene, water: ocean.scene, fx, camera, clouds, ocean }); hud.draw(game, camera); overlay();
