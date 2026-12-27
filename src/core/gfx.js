@@ -4,7 +4,7 @@ import { NOISE, COMMON, FS_VERT } from './glsl.js';
 // Uniform objects shared by reference across all custom materials: set once per frame.
 const u = (value) => ({ value }), v4 = (n) => Array.from({ length: n }, () => new THREE.Vector4());
 export const shared = {
-  uTime: u(0), uNight: u(0), uCoverage: u(0.5), uUnder: u(0), uHits: u(v4(16)), uHitN: u(0), uBlast: u(v4(3)), uMoon: u(new THREE.Vector4(0, 1, 0, 0)), uShips: u(v4(8)),
+  uTime: u(0), uNight: u(0), uCoverage: u(0.5), uUnder: u(0), uRich: u(0), uHits: u(v4(16)), uHitN: u(0), uBlast: u(v4(3)), uMoon: u(new THREE.Vector4(0, 1, 0, 0)), uShips: u(v4(8)),
   uSunDir: u(new THREE.Vector3(0, 1, 0)), uSunColor: u(new THREE.Vector3(1, 1, 1)),
   uAmbSky: u(new THREE.Vector3()), uAmbGround: u(new THREE.Vector3()), uCam: u(new THREE.Vector3()),
   uSkyTex: u(null), uWeather: u(null), uHeightMap: u(null), uLandTex: u(null), uNoiseTex: u(null), uCityH: u(null),

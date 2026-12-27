@@ -29,7 +29,7 @@ export const COMMON = /* glsl */ `
 #define CITY_C vec2(${CITY.x.toFixed(1)}, ${CITY.z.toFixed(1)})
 #define CLOUD_B ${CLOUD.bottom.toFixed(1)}
 #define CLOUD_T ${CLOUD.top.toFixed(1)}
-uniform float uTime, uNight, uCoverage, uUnder;
+uniform float uTime, uNight, uCoverage, uUnder, uRich; // uRich: 1 while a phone has power to spare (LITE only)
 uniform vec4 uHits[16], uBlast[3], uMoon, uShips[8]; uniform int uHitN;
 uniform vec3 uSunDir, uSunColor, uAmbSky, uAmbGround, uCam;
 uniform sampler2D uSkyTex, uWeather, uHeightMap, uLandTex, uNoiseTex, uCityH;

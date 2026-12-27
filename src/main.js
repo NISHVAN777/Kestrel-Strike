@@ -45,6 +45,7 @@ async function boot() {
 
   const daylight = (t) => { pipe.exposure.value = t.exposure; sun.color.setRGB(...shared.uSunColor.value.toArray()); };
   const setTime = (k) => { save.light = k; const t = sky.set(k); terrain.bakeLight(); daylight(t); scene.environment = sky.env.texture; clouds.reset = true; store(); };
+  pipe.rung = Math.min(save.rung ?? pipe.rung, 6); pipe.onRung = (n) => { save.rung = n; store(); }; // start where this phone settled last time
   const setQuality = (k) => { save.quality = k; pipe.setQuality(k); foliage.set(pipe.q.foliage); store(); };
   if (input.touch && !save.phone) { save.phone = 1; delete save.quality; } // phones that played before Lite existed
   if (!save.cycle) { save.cycle = 1; delete save.light; } // older saves pinned one light: start them on the running day
@@ -85,9 +86,9 @@ async function boot() {
       input.end();
     } else if (input.hit('KeyP')) { input.end(); resume(); } else input.end();
     if (!draw) return;
-    if (pipe.dirty) { pipe.clouds = clouds; clouds.steps = pipe.q.steps; ocean.ssrSteps.value = pipe.q.ssr; pipe.resize(); }
+    if (pipe.dirty) { pipe.clouds = clouds; ocean.ssrSteps.value = pipe.q.ssr; pipe.resize(); }
     camera.aspect = innerWidth / innerHeight; camera.zoom = Math.min(1, Math.max(0.6, camera.aspect)); camera.updateProjectionMatrix();  camera.updateMatrixWorld(true); shared.uCam.value.copy(camera.position); const under = game.mode !== 'menu' && camera.position.y < 0; shared.uUnder.value = under ? 1 : 0; pipe.fxParams.wet.value += ((under ? 1 : 0) - pipe.fxParams.wet.value) * Math.min(1, dt * 6); pipe.fxParams.drip.value = under ? 0 : game.drip; shared.uViewProj.value.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse); shared.uInvViewProj.value.copy(shared.uViewProj.value).invert();
-    const bare = device.lite && pipe.level > 0; if (bare !== city.bare) { city.bare = bare; foliage.scene.visible = !bare; }
+    const bare = device.lite && pipe.level > 1; if (bare !== city.bare) { city.bare = bare; foliage.scene.visible = !bare; }
     terrain.update(camera.position); city.cull(camera.position); life.drive(camera.position); if (!paused) { ocean.simulate(device.lite ? 32 : 0); particles.update(dt); }
     pipe.fxParams.hurt.value = game.hurt + (game.player.hp < 30 && !game.player.dead && game.mode !== 'menu' ? 0.25 + 0.15 * Math.sin(game.time * 6) : 0); pipe.fxParams.bars.value += ((game.mode === 'menu' || game.player.dead || ended ? 0.055 : 0) - pipe.fxParams.bars.value) * Math.min(1, dt * 3);
     pipe.render({ scene, water: ocean.scene, fx, camera, clouds, ocean }); if (!device.lite || (pipe.frame & 1)) hud.draw(game, camera); overlay();

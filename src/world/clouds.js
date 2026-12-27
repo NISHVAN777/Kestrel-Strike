@@ -58,11 +58,11 @@ export class Clouds {
           if(d>.003){ empty=0;
             
 #ifdef LITE
-            const int LS=2; float od=0., s=230.;
+            const int LS=3; float od=0., s=130.;
 #else
             const int LS=5; float od=0., s=60.;
 #endif
-            vec3 q=p; for(int l=0;l<LS;l++){ q+=uSunDir*s; od+=density(q,l<2&&LS>2,false)*s; s*=1.75; }
+            vec3 q=p; for(int l=0;l<LS;l++){ q+=uSunDir*s; od+=density(q,l<2&&LS>3,false)*s; s*=1.75; }
             float tau=od*sig; float lt=0., aa=1., bb=1., cc=1.; for(int n=0;n<3;n++){ lt+=aa*exp(-tau*bb)*mix(hg(mu,.72*cc),hg(mu,-.18*cc),.35); aa*=.62; bb*=.24; cc*=.5; }
             float h=clamp((p.y-CLOUD_B)/(CLOUD_T-CLOUD_B),0.,1.); float powder=1.-.55*exp(-d*6.);
             vec3 S=uSunColor*lt*3.6*powder+mix(amb0,amb1,h)*(.55+.45*(1.-d));
@@ -82,7 +82,7 @@ export class Clouds {
     this.composite = passMaterial(/* glsl */ `in vec2 vUv; out vec4 o; uniform vec2 uLow; uniform sampler2D uCloudTex;
       void main(){ float z=linDepth(textureLod(uDepthTex,vUv,0.).r);
 #ifdef LITE
-        o=mix(vec4(0,0,0,1),textureLod(uCloudTex,vUv,0.),smoothstep(500.,1500.,z)); return; // nothing hangs in front of nearby things
+        o=mix(vec4(0,0,0,1),(textureLod(uCloudTex,vUv+vec2(.5,.17)/uLow,0.)+textureLod(uCloudTex,vUv+vec2(-.17,.5)/uLow,0.)+textureLod(uCloudTex,vUv+vec2(-.5,-.17)/uLow,0.)+textureLod(uCloudTex,vUv+vec2(.17,-.5)/uLow,0.))*.25,smoothstep(500.,1500.,z)); return; // nothing hangs in front of nearby things
 #endif
         vec2 q=vUv*uLow-.5, i=floor(q), f=q-i; vec4 s=vec4(0); float w=0.; float jit=ign(gl_FragCoord.xy)-.5; f=clamp(f+jit*.35,0.,1.);
         for(int k=0;k<4;k++){ vec2 g=vec2(k&1,k>>1); vec2 u=(i+g+.5)/uLow; float zz=linDepth(textureLod(uDepthTex,u,0.).r); float b=mix(1.-f.x,f.x,g.x)*mix(1.-f.y,f.y,g.y)+.002; b/=1e-3+abs(log(z/zz)); s+=textureLod(uCloudTex,u,0.)*b; w+=b; }

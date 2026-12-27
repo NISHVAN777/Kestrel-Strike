@@ -12,8 +12,8 @@ void main(){ vec3 s=vec3(iScl.x,iScl.y,iScl.x), p=position*s; mat2 R=mat2(iScl.z
 
 const FRAG = /* glsl */ `
 #ifdef LITE
-#define ROOMS -1.
-#define PANES -1.
+#define ROOMS (uRich*500.-1.)
+#define PANES (uRich*1300.-1.)
 #else
 #define ROOMS 900.
 #define PANES 1800.
@@ -35,7 +35,7 @@ void main(){
     // rooms behind the glass
     float rn=hash12(id+floor(seed*4096.)), rm=hash12(id*1.7+floor(seed*911.)+5.); vec3 room=vec3(.42); if(dist<ROOMS){ vec3 T=normalize(cross(N,vec3(0,1,0))+1e-5), I=-V; vec3 r=vec3(dot(I,T),I.y,max(-dot(I,N),.04)); vec2 P=f*cell; float D=5.2; vec3 tv=vec3(((r.x>0.?cell.x:0.)-P.x)/(abs(r.x)<1e-4?1e-4:r.x),((r.y>0.?cell.y:0.)-P.y)/(abs(r.y)<1e-4?1e-4:r.y),D/r.z); float t=min(tv.x,min(tv.y,tv.z)); vec3 h=vec3(P,0.)+r*t;
     room = tv.y<=t+1e-4?(r.y>0.?vec3(.75):vec3(.22,.17,.13)):(tv.z<=t+1e-4?mix(vec3(.62,.56,.48),vec3(.42,.48,.52),rm):vec3(.5,.48,.45)); if(tv.z<=t+1e-4&&h.y<1.2) room*=.45; room*=mix(1.,.35,h.z/D); 
-    float blind=step(.62,rm)*step(1.-rn*.75,f.y); room=mix(room,vec3(.62,.6,.55)*(.8+.2*step(.5,fract(f.y*22.))),blind*(k==${K.SHOP}?0.:1.)); room=mix(vec3(.42),room,aa*smoothstep(900.,350.,dist)); }
+    float blind=step(.62,rm)*step(1.-rn*.75,f.y); room=mix(room,vec3(.62,.6,.55)*(.8+.2*step(.5,fract(f.y*22.))),blind*(k==${K.SHOP}?0.:1.)); room=mix(vec3(.42),room,aa*smoothstep(ROOMS,ROOMS*.389,dist)); }
     float busy=k==${K.GLASS}?.13+.16*hr:.24+.12*hr; float on=step(1.-busy*uNight*1.25-.03,rn*.75+.25*hash12(vec2(id.y*3.1,floor(id.x/5.)+seed*77.))); on=mix(busy*uNight*.42+.02,on,aa); if(k==${K.SHOP}) on=max(on,uNight*.9);
     vec3 lamp=k==${K.GLASS}?mix(vec3(1.,.83,.60),vec3(.80,.92,1.),step(.45,hg)):mix(vec3(1.,.62,.30),vec3(1.,.80,.52),rm);
     if(k==${K.SHOP}){ float c=hash12(vec2(id.x,seed*51.)); lamp=mix(lamp,mix(vec3(1.,.35,.25),vec3(.3,.75,1.),step(.5,c)),step(.6,rm)*smoothstep(.72,.8,f.y)); }
@@ -139,10 +139,10 @@ export class City {
   }
   /** Hand the GPU only the buildings in view, and tree tiles close enough to see. */
   cull(cam) {
-    for (const m of this.tiles) m.visible = m.userData.c.distanceToSquared(cam) < (this.bare ? 0 : device.lite ? 1.4e6 : 7e6); if (this.turn = !this.turn) return; // every second frame, with a margin for fast turns
+    for (const m of this.tiles) m.visible = m.userData.c.distanceToSquared(cam) < (this.bare ? 0 : !device.lite ? 7e6 : shared.uRich.value ? 3.2e6 : 1.4e6); if (this.turn = !this.turn) return; // every second frame, with a margin for fast turns
     const e = shared.uViewProj.value.elements, P = this.planes ||= new Float32Array(20); for (let i = 0; i < 5; i++) { const a = i >> 1, s = i & 1 ? -1 : 1, x = e[3] + s * e[a], y = e[7] + s * e[4 + a], z = e[11] + s * e[8 + a], w = e[15] + s * e[12 + a], l = Math.hypot(x, y, z) || 1; P[i * 4] = x / l; P[i * 4 + 1] = y / l; P[i * 4 + 2] = z / l; P[i * 4 + 3] = w / l; } // left, right, bottom, top, near
     for (const f of this.forms) {
-      const n = [0, 0], A = f.near.geometry.userData.ib, B = f.far?.geometry.userData.ib, R2 = f.far ? (f.reach * (device.lite ? 0.35 : 1)) ** 2 : 1e12;
+      const n = [0, 0], A = f.near.geometry.userData.ib, B = f.far?.geometry.userData.ib, R2 = f.far ? (f.reach * (!device.lite ? 1 : shared.uRich.value ? 0.55 : 0.35)) ** 2 : 1e12;
       near: for (const c of f.cells) {
         let inside = true; const cp = 0.07 * (Math.abs(c.x - cam.x) + Math.abs(c.z - cam.z) + 2 * c.rad); for (let i = 0; i < 20; i += 4) { const d = P[i] * c.x + P[i + 1] * c.y + P[i + 2] * c.z + P[i + 3]; if (d < -c.rad - cp) continue near; if (d < c.rad) inside = false; }
       next: for (const b of c.l) {
