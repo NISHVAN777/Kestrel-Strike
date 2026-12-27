@@ -3,9 +3,9 @@ import { shared, passMaterial, pass, target, clamp } from '../core/gfx.js';
 
 export const QUALITY = {
   low: { name: 'Low', scale: 0.6, cloudDiv: 4, steps: 28, ssr: 0, foliage: 1, dpr: 1 },
-  medium: { name: 'Medium', scale: 0.75, cloudDiv: 4, steps: 38, ssr: 18, foliage: 1, dpr: 1 },
-  high: { name: 'High', scale: 1, cloudDiv: 3, steps: 48, ssr: 26, foliage: 2, dpr: 1.25 },
-  ultra: { name: 'Ultra', scale: 1, cloudDiv: 2, steps: 72, ssr: 38, foliage: 2, dpr: 1.75 },
+  medium: { name: 'Medium', scale: 0.85, cloudDiv: 4, steps: 38, ssr: 18, foliage: 1, dpr: 1 },
+  high: { name: 'High', scale: 1, cloudDiv: 3, steps: 48, ssr: 26, foliage: 2, dpr: 1.25, msaa: 2 },
+  ultra: { name: 'Ultra', scale: 1, cloudDiv: 2, steps: 72, ssr: 38, foliage: 2, dpr: 1.75, msaa: 4 },
 };
 const add = { transparent: true, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor };
 
@@ -24,11 +24,11 @@ export class Pipeline {
     // Sky (sun disc, stars) where nothing was drawn, aerial perspective everywhere else.
     this.resolve = passMaterial(/* glsl */ `in vec2 vUv; out vec4 o; uniform sampler2D uSceneTex;
       void main(){ float d=textureLod(uDepthTex,vUv,0.).r; vec3 r=worldRay(vUv);
-        if(d>=1.){ vec3 c=skyColor(r,0.); float mu=dot(r,uSunDir); c+=uSunColor*smoothstep(.99994,.99997,mu)*60.; c+=uSunColor*.05*pow(max(mu,0.),900.);
+        if(d>=1.){ vec3 c=mix(fogColor(r),skyColor(r,0.),smoothstep(-.005,.09,r.y)); float mu=dot(r,uSunDir); c+=uSunColor*smoothstep(.99994,.99997,mu)*60.; c+=uSunColor*.05*pow(max(mu,0.),900.);
           if(uNight>.5&&r.y>0.){ vec3 q=r*260.; vec3 h=hash33(floor(q)); float s=smoothstep(.16,.0,length(fract(q)-.5-(h-.5)*.6))*step(.9965,h.x); c+=s*vec3(.8,.9,1.)*.35*smoothstep(0.,.25,r.y)*(.6+.4*sin(uTime*3.+h.y*40.)); }
           o=vec4(c,1.); return; }
         o=vec4(applyFog(textureLod(uSceneTex,vUv,0.).rgb,worldPos(vUv,d)),1.); }`, { uSceneTex: shared.uSceneTex });
-    this.mask = passMaterial(/* glsl */ `in vec2 vUv; out vec4 o; uniform vec2 uSun; uniform float uAsp;
+    this.mask = passMaterial(/* glsl */ `in vec2 vUv; out vec4 o; uniform vec2 uSun; uniform float uAsp; uniform sampler2D uCloudTex;
       void main(){ float d=textureLod(uDepthTex,vUv,0.).r; vec3 r=worldRay(vUv); float sky=step(1.,d)*smoothstep(-.02,.01,r.y); float T=textureLod(uCloudTex,vUv,0.).a; float mu=max(dot(r,uSunDir),0.);
         float g=pow(mu,24.)*.35+pow(mu,240.)*1.2; o=vec4(sky*T*T*g,0,0,1); }`, { uSun: { value: new THREE.Vector2() }, uAsp: { value: 1 }, uCloudTex: shared.uCloudTex });
     this.radial = passMaterial(/* glsl */ `in vec2 vUv; out vec4 o; uniform sampler2D t; uniform vec2 uSun; uniform float uLen;
@@ -46,19 +46,19 @@ export class Pipeline {
       float lum(vec3 c){ c*=uExp; return dot(c/(1.+c),vec3(.3,.59,.11)); }
       vec3 S(vec2 u){ return textureLod(tScene,u,0.).rgb; }
       // FXAA on tone-compressed luma
-      vec3 fxaa(vec2 u){ vec3 m=S(u); float M=lum(m), a=lum(S(u+vec2(-1,-1)*uPx)), b=lum(S(u+vec2(1,-1)*uPx)), c=lum(S(u+vec2(-1,1)*uPx)), d=lum(S(u+vec2(1,1)*uPx)); float mn=min(M,min(min(a,b),min(c,d))), mx=max(M,max(max(a,b),max(c,d))); if(mx-mn<max(.03,mx*.1)) return m;
+      vec3 fxaa(vec2 u){ vec3 m=S(u); float M=lum(m), a=lum(S(u+vec2(-1,-1)*uPx)), b=lum(S(u+vec2(1,-1)*uPx)), c=lum(S(u+vec2(-1,1)*uPx)), d=lum(S(u+vec2(1,1)*uPx)); float mn=min(M,min(min(a,b),min(c,d))), mx=max(M,max(max(a,b),max(c,d))); vec3 sharp=max(m+(m-S(u+vec2(1,0)*uPx)*.25-S(u-vec2(1,0)*uPx)*.25-S(u+vec2(0,1)*uPx)*.25-S(u-vec2(0,1)*uPx)*.25)*.45,m*.5); if(mx-mn<max(.03,mx*.1)) return sharp;
         vec2 g=vec2(-((a+b)-(c+d)),(a+c)-(b+d)); float r=max((a+b+c+d)*.03,.008); g=clamp(g/(min(abs(g.x),abs(g.y))+r),-6.,6.)*uPx; vec3 p=.5*(S(u-g/6.)+S(u+g/6.)); vec3 q=p*.5+.25*(S(u-g*.5)+S(u+g*.5)); float l=lum(q); return (l<mn||l>mx)?p:q; }
       void main(){
         vec2 c=vUv-.5; float r2=dot(c*vec2(1.,.55),c*vec2(1.,.55)); vec2 u=.5+c*(1.-.035*(.25-r2)+.0*uBoost); // slight horizontal barrel, like a scope lens
-        vec2 ca=c*r2*vec2(.016,.004)*(1.+uBoost*1.6); vec3 col=fxaa(u); col.r=mix(col.r,S(u+ca).r,step(.02,r2)); col.b=mix(col.b,S(u-ca).b,step(.02,r2));
-        if(uBoost>.01){ vec3 b=vec3(0); for(int i=1;i<=5;i++) b+=S(u-c*r2*float(i)*.028*uBoost); col=mix(col,b/5.,smoothstep(.06,.3,r2)*.8); }
+        vec2 ca=c*r2*vec2(.008,.002)*(1.+uBoost*1.2); vec3 col=fxaa(u); col.r=mix(col.r,S(u+ca).r,step(.02,r2)); col.b=mix(col.b,S(u-ca).b,step(.02,r2));
+        if(uBoost>.01){ vec3 b=vec3(0); for(int i=1;i<=5;i++) b+=S(u-c*r2*float(i)*.028*uBoost); col=mix(col,b/5.,smoothstep(.08,.32,r2)*.55); }
         vec3 bl=textureLod(tBloom,u,0.).rgb; col=mix(col,bl*.32,.10);
         vec3 ray=textureLod(tRays,u,0.).r*uSunColor*uRay; col+=ray;
         vec3 st=textureLod(tStreak,u,0.).rgb/uExp; float sl=dot(st,vec3(.3,.5,.2)); col+=mix(st,sl*vec3(.35,.62,1.35),.8)*.34;
         // oval ghosts, mirrored through the centre
         vec3 gh=vec3(0); vec2 m=.5-c; for(int i=0;i<4;i++){ float k=float[4](.45,.8,-.35,1.35)[i]; vec2 q=.5-c*k; vec3 g=textureLod(tStreak,q,0.).rgb/uExp; gh+=g*vec3[4](vec3(.2,.5,1.),vec3(.9,.35,.2),vec3(.2,.8,.6),vec3(.5,.3,1.))[i]*smoothstep(.55,.1,length(q-.5)); } col+=gh*.018;
-        col*=uExp; col*=1.-.42*smoothstep(.12,.62,dot(c*vec2(.95,.85),c*vec2(.95,.85))*2.);
-        col=aces(col*1.12); float g=dot(col,vec3(.25,.6,.15)); col=mix(vec3(g),col,1.10); col=mix(col,col*vec3(.94,1.0,1.06),(1.-g)*.55); col=mix(col,col*vec3(1.04,1.0,.95),g*.5);
+        col*=uExp; col*=1.-.32*smoothstep(.16,.7,dot(c*vec2(.95,.85),c*vec2(.95,.85))*2.);
+        col=aces(col*1.3); float g=dot(col,vec3(.25,.6,.15)); col=mix(vec3(g),col,1.22); col=mix(col,col*vec3(.94,1.0,1.06),(1.-g)*.55); col=mix(col,col*vec3(1.04,1.0,.95),g*.5);
         col=mix(col,vec3(.55,.02,.01)*(g+.15),uHurt*smoothstep(.05,.4,r2)); col=pow(max(col,0.),vec3(1./2.2));
         col+=(hash12(gl_FragCoord.xy+fract(uTime)*913.)-.5)*.022; col*=step(uBars,vUv.y)*step(vUv.y,1.-uBars); o=vec4(col*uFade,1.); }`,
       { tScene: { value: null }, tBloom: { value: null }, tStreak: { value: null }, tRays: { value: null }, uExp: this.exposure, uHurt: this.fxParams.hurt, uBars: this.fxParams.bars, uBoost: this.fxParams.boost, uFade: this.fxParams.fade, uAsp: { value: 1 }, uRay: { value: 0 }, uPx: { value: new THREE.Vector2() }, uSun: { value: new THREE.Vector2() } });
@@ -72,7 +72,7 @@ export class Pipeline {
     const w = Math.round(cw * dpr * this.q.scale * this.dyn), h = Math.round(ch * dpr * this.q.scale * this.dyn);
     this.size = [w, h, cw, ch]; ['opaque', 'main', 'r0', 'r1', 's0', 's1'].forEach((k) => this[k]?.dispose()); this.mips?.forEach((m) => m.dispose());
     const depth = new THREE.DepthTexture(w, h, THREE.UnsignedIntType);
-    this.opaque = target(w, h, { depthBuffer: true, depthTexture: depth });
+    this.opaque = target(w, h, { depthBuffer: true, depthTexture: depth, samples: this.q.msaa || 0 });
     this.main = target(w, h, { depthBuffer: true });
     this.mips = [2, 4, 8, 16, 32, 64].map((d) => target(w / d, h / d));
     this.r0 = target(w / 4, h / 4); this.r1 = target(w / 4, h / 4);

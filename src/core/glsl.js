@@ -53,7 +53,7 @@ float heightAt(vec2 xz){ return textureLod(uHeightMap, xz/WORLD+.5, 0.).r; }
 // Forest density: shared by terrain shading and the tree placer so that they always agree.
 float forestMask(vec2 xz, float h, float ny){
   float n = textureLod(uNoiseTex, xz/2600., 0.).r + .35*textureLod(uNoiseTex, xz/420., 0.).r;
-  float m = smoothstep(.52,.74,n) * smoothstep(9.,24.,h) * smoothstep(1250.,900.,h+n*150.) * smoothstep(.72,.84,ny);
+  float m = smoothstep(.36,.62,n) * smoothstep(9.,24.,h) * smoothstep(1250.,900.,h+n*150.) * smoothstep(.66,.80,ny);
   return m * smoothstep(1950.,2150., length(xz-CITY_C)) * smoothstep(420.,520.,length(xz-vec2(3850.,-500.)));
 }
 // March the city height map toward the sun: towers shade streets and each other.

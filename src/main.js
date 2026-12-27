@@ -1,0 +1,87 @@
+import '@fontsource/b612-mono/400.css';
+import '@fontsource/b612-mono/700.css';
+import '@fontsource/saira-extra-condensed/500.css';
+import '@fontsource/saira-extra-condensed/700.css';
+import '@fontsource/saira-extra-condensed/800.css';
+import './style.css';
+import * as THREE from 'three';
+import { shared } from './core/gfx.js';
+import { Pipeline, QUALITY } from './post/pipeline.js';
+import { Sky, TIMES } from './world/sky.js';
+import { Terrain } from './world/terrain.js';
+import { Foliage } from './world/foliage.js';
+import { Ocean } from './world/ocean.js';
+import { City } from './world/city.js';
+import { Clouds } from './world/clouds.js';
+import { Particles, Tracers } from './fx/particles.js';
+import { Game } from './game/game.js';
+import { HUD } from './game/hud.js';
+import { Input } from './game/input.js';
+import { Audio } from './game/audio.js';
+
+const $ = (s) => document.querySelector(s), canvas = $('#view');
+const save = (() => { try { return JSON.parse(localStorage.getItem('kestrel') || '{}'); } catch { return {}; } })();
+const store = () => { try { localStorage.setItem('kestrel', JSON.stringify(save)); } catch { /* storage may be blocked */ } };
+const tick = (label, f) => { $('#load-bar').style.transform = `scaleX(${f})`; $('#load-text').textContent = label; return new Promise((r) => setTimeout(r, 20)); };
+
+async function boot() {
+  const probe = document.createElement('canvas').getContext('webgl2'); if (!probe || !probe.getExtension('EXT_color_buffer_float') || !probe.getExtension('OES_texture_float_linear')) throw new Error('This game needs WebGL 2 with floating-point textures. Turn on hardware acceleration in the browser, or update the graphics driver.');
+  probe.getExtension('WEBGL_lose_context')?.loseContext();
+  await tick('Starting renderer', 0.05); await Promise.all(['700 20px "Saira Extra Condensed"', '800 20px "Saira Extra Condensed"', '700 13px "B612 Mono"'].map((f) => document.fonts.load(f)));
+  const pipe = new Pipeline(canvas), R = pipe.renderer; const camera = new THREE.PerspectiveCamera(55, 1, 1.4, 120000); shared.uNearFar.value.set(camera.near, camera.far);
+  await tick('Raising mountains', 0.15); const terrain = new Terrain(R);
+  await tick('Zoning the city', 0.35); const city = new City(); terrain.cityMap.value = city.map;
+  await tick('Condensing clouds', 0.5); const clouds = new Clouds(R);
+  await tick('Filling the ocean', 0.65); const ocean = new Ocean(R); const sky = new Sky(R), foliage = new Foliage(), particles = new Particles(R), tracers = new Tracers();
+  await tick('Painting the jet', 0.75);
+  const scene = new THREE.Scene(), fx = new THREE.Scene(); scene.add(terrain.scene, city.scene, foliage.scene); fx.add(particles.group, tracers.mesh);
+  const sun = new THREE.DirectionalLight(0xffffff, 1); sun.castShadow = true; sun.shadow.mapSize.set(1024, 1024); Object.assign(sun.shadow.camera, { left: -13, right: 13, top: 13, bottom: -13, near: 1, far: 80 }); sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.03; scene.add(sun, sun.target);
+  const audio = new Audio(), input = new Input(canvas), hud = new HUD($('#hud')); hud.resize();
+  const game = new Game({ scene, fx, camera, terrain, cityObj: city, particles, tracers, audio, post: pipe.fxParams });
+  const beacons = city.beacons;
+
+  const setTime = (k) => { save.time = k; const t = sky.set(k); terrain.bakeLight(); pipe.exposure.value = t.exposure; scene.environment = sky.env.texture; sun.color.setRGB(...shared.uSunColor.value.toArray()); clouds.reset = true; store(); };
+  const setQuality = (k) => { save.quality = k; pipe.setQuality(k); foliage.set(pipe.q.foliage); store(); };
+  setTime(TIMES[save.time] ? save.time : 'golden'); setQuality(QUALITY[save.quality] ? save.quality : 'medium');
+
+  // ---------- menus ----------
+  let paused = false, ended = false; const show = (id) => { document.querySelectorAll('.panel').forEach((p) => { p.hidden = p.id !== id; }); document.body.classList.toggle('playing', !id); input.capture = !id; };
+  const play = (mode) => { audio.start(); audio.mute(!!save.mute); game.begin(mode); paused = ended = false; show(null); input.end(); input.lock(); $('#hint').hidden = false; clearTimeout(play.t); play.t = setTimeout(() => { $('#hint').hidden = true; }, 11000); };
+  const pause = () => { if (game.mode === 'menu' || ended || paused) return; paused = true; input.unlock(); show('pause'); audio.ctx?.suspend(); $('#resume').focus(); };
+  const resume = () => { paused = false; show(null); audio.ctx?.resume(); input.end(); input.lock(); };
+  const menu = () => { input.unlock(); paused = ended = false; game.toMenu(); audio.ctx?.resume(); show('menu'); };
+  input.onUnlock = pause; document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });
+  const act = { mission: () => play('mission'), endless: () => play('endless'), free: () => play('free'), resume, menu, restart: () => play(game.mode), controls: () => { $('#controls').hidden = !$('#controls').hidden; }, continue: () => play('endless') };
+  document.addEventListener('click', (e) => { const b = e.target.closest('[data-act]'); if (b) { act[b.dataset.act]?.(); return; } const c = e.target.closest('[data-choice]'); if (c) game.choose(+c.dataset.choice); });
+  const choices = (el, map, get, set) => { el.innerHTML = Object.entries(map).map(([k, o]) => `<button type="button" data-k="${k}">${o.name}</button>`).join(''); const mark = () => el.querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', b.dataset.k === get())); el.onclick = (e) => { const b = e.target.closest('button'); if (b) { set(b.dataset.k); mark(); } }; mark(); };
+  document.querySelectorAll('.opt-time').forEach((el) => choices(el, TIMES, () => save.time, setTime)); document.querySelectorAll('.opt-quality').forEach((el) => choices(el, QUALITY, () => save.quality, setQuality));
+  addEventListener('resize', () => { pipe.dirty = true; hud.resize(); });
+
+  let radioKey = '', choiceKey = null;
+  const overlay = () => {
+    const m = game.mode === 'menu' ? null : game.radio[0], k = m ? m.who + m.text : ''; if (k !== radioKey) { radioKey = k; $('#radio').hidden = !m; if (m) { $('#radio-who').textContent = m.who; $('#radio-text').textContent = m.text; $('#radio').dataset.who = m.who; } }
+    const c = game.mode === 'menu' ? null : game.choice; if (c !== choiceKey) { choiceKey = c; $('#choice').hidden = !c; if (c) $('#choice').innerHTML = c.options.map((o, i) => `<button type="button" data-choice="${i}"><kbd>${i + 1}</kbd>${o[0]}</button>`).join(''); }
+    if (game.result && game.endT <= 0 && !ended) { ended = true; input.unlock(); const r = game.result; save.best = Math.max(save.best || 0, game.score); store(); $('#end-title').textContent = r.title; $('#end-text').textContent = r.text; $('#end-stats').innerHTML = [...r.stats, ['Best score', save.best]].map(([a, b]) => `<div><dt>${a}</dt><dd>${b}</dd></div>`).join(''); $('#end-continue').hidden = !r.win; show('end'); }
+  };
+
+  // ---------- frame ----------
+  let last = performance.now(), fps = 60, beaconT = 0; const step = (dt, draw = true) => {
+    if (!paused) {
+      if (game.mode !== 'menu') { if (input.hit('Escape', 'KeyP')) pause(); if (input.hit('KeyM')) { save.mute = !save.mute; audio.mute(save.mute); store(); } if (input.hit('KeyH')) hud.on = !hud.on; }
+      const sdt = dt * (ended ? 0.35 : 1); shared.uTime.value += sdt; game.update(sdt, input); const p = game.player.p; sun.target.position.copy(p); sun.position.copy(p).addScaledVector(shared.uSunDir.value, 40);
+      if ((beaconT -= sdt) < 0) { beaconT = 1.5; for (const b of beacons) if (camera.position.distanceToSquared(p.set ? new THREE.Vector3(...b) : p) < 3.6e7) particles.emit(7, b[0], b[1], b[2], 0, 0, 0, 0.8, 9, 5); }
+      input.end();
+    } else if (input.hit('KeyP')) { input.end(); resume(); } else input.end();
+    if (!draw) return;
+    if (pipe.dirty) { pipe.clouds = clouds; clouds.steps = pipe.q.steps; ocean.ssrSteps.value = pipe.q.ssr; pipe.resize(); }
+    camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); camera.updateMatrixWorld(true); shared.uCam.value.copy(camera.position); shared.uViewProj.value.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse); shared.uInvViewProj.value.copy(shared.uViewProj.value).invert();
+    terrain.update(camera.position); if (!paused) { ocean.simulate(); particles.update(dt); }
+    pipe.fxParams.hurt.value = game.hurt + (game.player.hp < 30 && !game.player.dead && game.mode !== 'menu' ? 0.25 + 0.15 * Math.sin(game.time * 6) : 0); pipe.fxParams.bars.value += ((game.mode === 'menu' || game.player.dead || ended ? 0.055 : 0) - pipe.fxParams.bars.value) * Math.min(1, dt * 3);
+    pipe.render({ scene, water: ocean.scene, fx, camera, clouds, ocean }); hud.draw(game, camera); overlay();
+  };
+  const loop = (now) => { requestAnimationFrame(loop); const raw = (now - last) / 1000; last = now; const dt = Math.min(raw, 0.05); if (raw < 0.5) { fps += (1 / Math.max(raw, 0.001) - fps) * 0.05; pipe.adapt(raw); } if (!window.__hold) step(dt); };
+  await tick('Compiling shaders', 0.9); step(0.016); step(0.016); await tick('Ready', 1);
+  window.__game = { game, pipe, camera, shared, step, input, terrain, clouds, ocean, setTime, setQuality, play, show, fps: () => fps, THREE };
+  $('#loading').classList.add('done'); setTimeout(() => $('#loading').remove(), 900); show('menu'); last = performance.now(); requestAnimationFrame(loop);
+}
+boot().catch((e) => { console.error(e); $('#load-text').textContent = e.message; $('#loading').classList.add('failed'); });

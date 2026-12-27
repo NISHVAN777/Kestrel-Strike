@@ -8,7 +8,7 @@ const RES = 2048, LEAF = 512, GRID = 32, K = 2.3, MAXN = 700;
 const HEIGHT = /* glsl */ `
 float ridged(vec2 p){
   float s=0., a=.5, prev=1.; mat2 m=mat2(1.62,1.18,-1.18,1.62);
-  for(int i=0;i<10;i++){ float n=1.-abs(gnoise(p))*1.25; n=max(n,0.); n*=n; s+=n*a*prev; prev=clamp(n*1.15,0.,1.); a*=.5; p=m*p+vec2(31.7,-11.3); }
+  for(int i=0;i<10;i++){ float n=1.-abs(gnoise(p))*1.25; n=max(n,0.); n*=n; s+=n*a*prev; prev=clamp(n*1.25,.22,1.); a*=.5; p=m*p+vec2(31.7,-11.3); }
   return s;
 }
 float blob(vec2 p, vec2 c, vec2 r){ return 1.-length((p-c)/r); }
@@ -29,8 +29,8 @@ float terrain(vec2 p){
   h += 70.*smoothstep(0.,.16,up) + 5.*smoothstep(0.,.012,up);
   h += (55.*fbm(p/700.,6)+20.)*smoothstep(.03,.18,up);
   vec2 q = p + 420.*vec2(fbm(p/2300.+9.,3), fbm(p/2300.-7.,3));
-  float amp = pow(smoothstep(.05,.72,up),1.25);
-  float r = ridged(q/4300.);
+  float amp = pow(smoothstep(.05,.72,up),1.25)*mix(.26,1.,smoothstep(-1200.,-4200.,p.y)); // outer islands stay low and rugged
+  float r = mix(ridged(q/1700.+5.), ridged(q/4300.), smoothstep(-1200.,-4200.,p.y));
   h += amp*r*3300.;
   float d = length(p-CITY_C);
   h = h>7. ? mix(h, 7., smoothstep(3100.,1900.,d)) : mix(h, 7., smoothstep(1880.,1840.,d));
@@ -78,10 +78,10 @@ void main(){
   // micro normals from the noise gradients
   vec2 g = (b.ba-.5)*.55*mid + (c.ba-.5)*.6*near + (d.ba-.5)*.4*smoothstep(500.,60.,dist);
   float rocky = smoothstep(.20,.34,steep+(n-.5)*.16);
-  vec2 rg = ((rk.ba-.5)*1.5*mid + (rk2.ba-.5)*1.1*near);
+  vec2 rg = ((rk.ba-.5)*2.4*mid + (rk2.ba-.5)*1.5*near);
   N = normalize(N + vec3(mix(g.x,rg.x,rocky), 0., mix(g.y,rg.y,rocky)));
-  float strata = tex(vec2(h/210.+a.r*.7, a.g*.12)).r;
-  vec3 rock = mix(vec3(.13,.115,.105), vec3(.34,.29,.245), rockN*.75+strata*.35); rock *= .65+.6*strata;
+  float strata = tex(vec2(h/330.+a.r*.9+b.r*.12, a.g*.4)).r;
+  vec3 rock = mix(vec3(.10,.092,.09), vec3(.40,.35,.30), clamp(rockN*1.25-.12,0.,1.)); rock *= .72+.5*strata; rock *= .6+.7*a.g;
   vec3 grass = mix(vec3(.052,.082,.022), vec3(.15,.145,.05), smoothstep(.35,.7,n)); grass = mix(grass, vec3(.17,.145,.075), smoothstep(500.,1200.,h+n*200.)*.75);
   vec3 col = mix(grass, rock, rocky); float rough = .92;
   float fo = forestMask(p, h, sqrt(max(.03,1.-dot(land.xy*2.-1.,land.xy*2.-1.))));

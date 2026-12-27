@@ -34,7 +34,7 @@ export class Clouds {
         float top=mix(.32,1.,w.g*cov+.15*cov); float prof=smoothstep(0.,.10,h)*smoothstep(top,top*.45,h);
         vec3 q=p+vec3(uTime*9.,0,uTime*4.); vec4 s=textureLod(uShape3D,q/vec3(3900.,3300.,3900.),0.);
         float base=s.r*.72+s.g*.18+s.b*.10; float d=base*prof-(1.-cov*.62); d=d/(cov*.62+.001); if(d<=0.) return 0.;
-        if(hi){ vec4 e=textureLod(uDetail3D,(q+vec3(0,uTime*5.,0))/540.,0.); float er=mix(e.r*.7+e.g*.3,1.-(e.r*.7+e.g*.3),clamp(h*5.,0.,1.)); d-=er*.34*(1.-smoothstep(0.,.85,d)); }
+        if(hi){ vec4 e=textureLod(uDetail3D,(q+vec3(0,uTime*5.,0))/540.,0.); float er=mix(e.r*.7+e.g*.3,1.-(e.r*.7+e.g*.3),clamp(h*5.,0.,1.)); d-=er*.42*(1.-smoothstep(0.,.85,d)); }
         return clamp(d*2.1,0.,1.);
       }
       float hg(float c,float g){ return (1.-g*g)/(12.566*pow(1.+g*g-2.*g*c,1.5)); }
@@ -67,7 +67,7 @@ export class Clouds {
         float w=(uReset>.5||e.w<0.||u!=clamp(u,0.,1.))?1.:.12; o=mix(h,mix(c,av,.35),w); }`,
       { uCur: { value: null }, uDist: { value: null }, uHist: { value: null }, uReset: { value: 1 }, uPx: { value: new THREE.Vector2() } });
     // Depth-aware upsample, blended over the scene: colour + scene * transmittance.
-    this.composite = passMaterial(/* glsl */ `in vec2 vUv; out vec4 o; uniform vec2 uLow;
+    this.composite = passMaterial(/* glsl */ `in vec2 vUv; out vec4 o; uniform vec2 uLow; uniform sampler2D uCloudTex;
       void main(){ float z=linDepth(textureLod(uDepthTex,vUv,0.).r); vec2 q=vUv*uLow-.5, i=floor(q), f=q-i; vec4 s=vec4(0); float w=0.; float jit=ign(gl_FragCoord.xy)-.5; f=clamp(f+jit*.35,0.,1.);
         for(int k=0;k<4;k++){ vec2 g=vec2(k&1,k>>1); vec2 u=(i+g+.5)/uLow; float zz=linDepth(textureLod(uDepthTex,u,0.).r); float b=mix(1.-f.x,f.x,g.x)*mix(1.-f.y,f.y,g.y)+.002; b/=1e-3+abs(log(z/zz)); s+=textureLod(uCloudTex,u,0.)*b; w+=b; }
         o=s/w; }`, { uLow: { value: new THREE.Vector2() }, uCloudTex: shared.uCloudTex },

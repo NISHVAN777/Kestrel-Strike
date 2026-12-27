@@ -26,9 +26,9 @@ function layer({ rings, seg, n, spacing, inner, seed }) {
         float fade = smoothstep(R,R*.86,d)*smoothstep(${(inner * 0.9).toFixed(1)}-1.,${inner.toFixed(1)},d); if(fade<=0.||max(abs(xz.x),abs(xz.y))>16000.) return;
         float h=heightAt(xz); if(h<9.) return; vec4 land=textureLod(uLandTex,xz/WORLD+.5,0.); vec2 nn=land.xy*2.-1.; float ny=sqrt(max(.03,1.-dot(nn,nn)));
         float r3=hash12(cell+71.), r4=hash12(cell-33.);
-        float forest=forestMask(xz,h,ny); if(forest < r3*.9+.05) return;
+        float forest=forestMask(xz,h,ny); if(forest < r3*.72+.04) return;
         float con = step(r4, smoothstep(120.,480.,h)*.85+.15);          // conifers take over with altitude
-        float H=(con>.5?mix(15.,27.,r.x):mix(9.,16.,r.y))*fade; float W=con>.5?H*.21:H*.42;
+        float H=(con>.5?mix(19.,36.,r.x):mix(12.,21.,r.y))*fade; float W=con>.5?H*.21:H*.42;
         vec3 p=position; vec3 q; vec3 nrm;
         if(p.y<0.){ float t=-1.-p.y; q=vec3(p.x*H*.022,t*H*.35,p.z*H*.022); nrm=vec3(p.x,0,p.z); vT.x=0.; }
         else { float t=p.y; float jag=.8+.45*hash12(vec2(p.x*37.+p.y*91.,p.z*53.)+cell); float rad, y;
