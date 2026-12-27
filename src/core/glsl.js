@@ -30,8 +30,13 @@ export const COMMON = /* glsl */ `
 #define CLOUD_B ${CLOUD.bottom.toFixed(1)}
 #define CLOUD_T ${CLOUD.top.toFixed(1)}
 uniform float uTime, uNight, uCoverage, uUnder;
+uniform vec4 uHits[16], uBlast[3], uMoon, uShips[8]; uniform int uHitN;
 uniform vec3 uSunDir, uSunColor, uAmbSky, uAmbGround, uCam;
 uniform sampler2D uSkyTex, uWeather, uHeightMap, uLandTex, uNoiseTex, uCityH;
+// Impact damage: x = soot, y = blown open. uHits holds position and radius.
+vec2 scar(vec3 p){ vec2 s=vec2(0); for(int i=0;i<uHitN;i++){ float d=distance(p,uHits[i].xyz)/uHits[i].w; if(d<1.7){ float n=textureLod(uNoiseTex,(p.xz+p.y*vec2(.7,.9))/23.,0.).r-.5; d+=n*.8; s=max(s,vec2(smoothstep(1.35,.5,d),smoothstep(.6,.5,d))); } } return s; }
+// Light thrown by the most recent explosions.
+vec3 blastLight(vec3 p, vec3 N){ vec3 c=vec3(0); for(int i=0;i<3;i++){ if(uBlast[i].w<=0.) continue; vec3 L=uBlast[i].xyz-p; float d2=dot(L,L); c+=vec3(1.,.55,.22)*uBlast[i].w*max(dot(N,L*inversesqrt(d2+1.))*.7+.3,0.)/(1.+d2/1600.); } return c; }
 vec2 skyUV(vec3 d){ return vec2(atan(d.z, d.x)*.15915494+.5, asin(clamp(d.y,-1.,1.))*.31830989+.5); }
 vec3 skyColor(vec3 d, float lod){ d.y = max(d.y, 0.004); return textureLod(uSkyTex, skyUV(normalize(d)), lod).rgb; }
 float ign(vec2 p){ return fract(52.9829189*fract(dot(p, vec2(.06711056,.00583715)))); }

@@ -60,7 +60,7 @@ vec3 cityGround(vec2 p, float dist, vec3 base, out float emis){
   float lamp = exp(-pow(abs(fract(along/32.)-.5)*32.,2.)/60.)*exp(-pow(across-R,2.)/18.);
   float sgn = e.x<e.y ? sign(f.x) : sign(f.y); float ln = floor(along/3.);
   float sp = along + sgn*uTime*14. + hash12(id*7.+(e.x<e.y?3.:9.))*200.; float slot=floor(sp/14.);
-  float car = step(.62,hash12(vec2(slot, (e.x<e.y?id.x:id.y+91.)*3.+sgn)))*smoothstep(2.4,.6,abs(fract(sp/14.)*14.-7.))*smoothstep(1.4,.4,abs(across-R*.5));
+  float car = step(.62,hash12(vec2(slot, (e.x<e.y?id.x:id.y+91.)*3.+sgn)))*smoothstep(2.4,.6,abs(fract(sp/14.)*14.-7.))*smoothstep(1.4,.4,abs(across-R*.5))*smoothstep(1150.,1350.,dist); // far traffic is only a string of lights
   emis = road*car*1.6*(.25+uNight) + uNight*lamp*.42;
   return mix(base, col, smoothstep(1850.,1800.,length(c)));
 }
@@ -93,10 +93,11 @@ void main(){
   col = mix(col, vec3(.86,.89,.94), snow); rough = mix(rough,.5,snow);
   float em=0.; float cd=length(p-CITY_C);
   if(cd<1870.) { col = cityGround(p, dist, col, em); N = normalize(mix(N,vec3(0,1,0),smoothstep(1870.,1820.,cd))); }
+  vec2 sc=scar(vW); col=mix(col,vec3(.022,.018,.015)*(.6+c.r),sc.x*.93); em*=1.-sc.x; snow*=1.-sc.x; N=normalize(N+vec3(d.b-.5,0.,d.a-.5)*sc.y*1.4); // scorched, churned craters
   float sh = land.z*cloudShadow(vW); if(cd<2600.) sh *= cityShadow(vW+vec3(0,1,0));
   float ao = land.w*mix(1.,.6+.6*rockN,rocky*.8);
   vec3 V = normalize(uCam-vW); float nl = max(dot(N,uSunDir),0.);
-  vec3 lit = col*(nl*sh*uSunColor/PI*1.1 + ao*mix(uAmbGround,uAmbSky,N.y*.5+.5));
+  vec3 lit = col*(nl*sh*uSunColor/PI*1.1 + ao*mix(uAmbGround,uAmbSky,N.y*.5+.5)+blastLight(vW,N));
   lit += uSunColor*sh*ggx(N,V,uSunDir,max(rough,.25),.03)*mix(.35,1.,snow+wet);
   lit += snow*.12*ao*uAmbSky*vec3(.5,.75,1.);
   lit += em*vec3(1.,.62,.27)*(.15+.85*uNight);
@@ -135,17 +136,22 @@ export class Terrain {
     for (let s = n / 2; s >= 1; s /= 2) { const p = this.pyr.at(-1), q = new Float32Array(s * s); for (let j = 0; j < s; j++) for (let i = 0; i < s; i++) q[j * s + i] = Math.max(p[2 * j * 2 * s + 2 * i], p[2 * j * 2 * s + 2 * i + 1], p[(2 * j + 1) * 2 * s + 2 * i], p[(2 * j + 1) * 2 * s + 2 * i + 1]); this.pyr.push(q); }
     this.landRT = target(RES, RES, { type: THREE.UnsignedByteType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, anisotropy: 4 });
     // Normals, long mountain shadows and large-scale AO, re-baked whenever the sun moves.
-    this.bake = passMaterial(/* glsl */ `in vec2 vUv; out vec4 o;
+    this.bake = passMaterial(/* glsl */ `in vec2 vUv; out vec4 o; uniform vec3 uL;
       float H(vec2 u){ return textureLod(uHeightMap,u,0.).r; }
       void main(){ float e=1./${RES}.; float t=WORLD*e; float h=H(vUv);
         vec3 n=normalize(vec3(H(vUv-vec2(e,0))-H(vUv+vec2(e,0)), 2.*t, H(vUv-vec2(0,e))-H(vUv+vec2(0,e))));
-        vec3 p=vec3(vUv.x,h+3.,vUv.y); float s=1., d=t*1.5; vec3 L=uSunDir; float hl=max(length(L.xz),1e-3);
+        vec3 p=vec3(vUv.x,h+3.,vUv.y); float s=1., d=t*1.5; vec3 L=uL; float hl=max(length(L.xz),1e-3);
         for(int i=0;i<72;i++){ vec2 u=vUv+L.xz/hl*d/WORLD; float y=h+3.+L.y/hl*d; if(y>3400.||u!=clamp(u,0.,1.)) break; float dh=H(u)-y; s=min(s,1.-clamp(dh/(6.+d*.018)+.5,0.,1.)); d*=1.075; d+=t*.35; }
         s=smoothstep(0.,.75,s);
         float ao=1.; for(int l=2;l<6;l++) ao*=1.-clamp((textureLod(uHeightMap,vUv,float(l)).r-h)/(t*float(1<<l)*1.1),0.,.45);
-        o=vec4(n.x*.5+.5,n.z*.5+.5,s,ao); }`);
+        o=vec4(n.x*.5+.5,n.z*.5+.5,s,ao); }`, { uL: { value: new THREE.Vector3() } });
   }
-  bakeLight() { pass(this.renderer, this.bake, this.landRT); shared.uLandTex.value = this.landRT.texture; }
+  bakeLight() { this.row = 0; this.bake.uniforms.uL.value.copy(shared.uSunDir.value); pass(this.renderer, this.bake, this.landRT); shared.uLandTex.value = this.landRT.texture; }
+  /** While the sun moves, re-bake one strip per frame into a spare map and swap when it is complete. */
+  bakeStrip() {
+    this.spare ||= target(RES, RES, { type: THREE.UnsignedByteType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, anisotropy: 4 }); const rt = this.spare, n = 32; if (!this.row) this.bake.uniforms.uL.value.copy(shared.uSunDir.value);
+    const last = this.row + n >= RES; rt.scissorTest = true; rt.scissor.set(0, this.row, RES, n); rt.texture.generateMipmaps = last; pass(this.renderer, this.bake, rt); this.row += n; if (last) { this.row = 0; rt.scissorTest = false; [this.landRT, this.spare] = [rt, this.landRT]; shared.uLandTex.value = rt.texture; }
+  }
 
   buildMesh() {
     const g = new THREE.InstancedBufferGeometry(), n = GRID + 1, pos = new Float32Array(n * n * 3), idx = [];

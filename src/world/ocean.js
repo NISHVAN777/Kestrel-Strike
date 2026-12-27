@@ -113,12 +113,13 @@ export class Ocean {
           float sh=cloudShadow(vW)*texture(uLandTex,vB/WORLD+.5).z*cityShadow(vW); if(max(abs(vB.x),abs(vB.y))>WORLD*.5) sh=cloudShadow(vW);
           vec3 body=vec3(.006,.045,.058)*(uAmbSky*2.2+uSunColor*sh*max(uSunDir.y,.08)*.55);
           float sss=pow(max(dot(V,-uSunDir)*.5+.5,0.),3.)*clamp(vH*.35+.25,0.,1.5); body+=vec3(.01,.10,.085)*uSunColor*sh*sss*.22*(1.-F);
-          vec3 refr=textureLod(uSceneTex,ruv,0.).rgb*abs_+body*(1.-abs_);
+          vec3 refr=textureLod(uSceneTex,ruv,0.).rgb*abs_+body*(1.-abs_)+vec3(.10,.13,.14)*blastLight(vW,vec3(0,1,0));
           vec3 c=mix(refr,refl,F); c+=uSunColor*sh*ggx(N,V,uSunDir,rough,.02)*1.25;
           // whitecaps from the wave Jacobian, plus surf where the sea floor rises
           float fn=texture(uNoiseTex,vB/13.+sl*.1).r*.6+texture(uNoiseTex,vB/47.).r*.6; float fo=smoothstep(.62,.2,s0.z+(s1.z-1.)*.35)*calm;
           float surf=smoothstep(-7.,-.3,bed)*smoothstep(.45,.95,fn+.35*sin(bed*1.7+uTime*1.1+fn*5.)); fo=clamp(max(fo*smoothstep(.35,.7,fn),surf),0.,1.); fo=max(fo,smoothstep(2.4,.2,th)*.8*smoothstep(.3,.6,fn));
-          c=mix(c,vec3(.82,.88,.9)*(uSunColor*sh*max(uSunDir.y,.12)/PI+uAmbSky)*.95,fo*.85*smoothstep(12000.,1500.,dist));
+          float wk=0.; for(int i=0;i<8;i++){ vec4 S=uShips[i]; if(S.w<=0.) continue; vec2 q=vB-S.xy; float R=S.w*4.; if(dot(q,q)>R*R) continue; vec2 h=vec2(cos(S.z),sin(S.z)); float a=S.w*.46-dot(q,h), b=abs(q.y*h.x-q.x*h.y); if(a<0.) continue; float hw=S.w*.075, k=a/S.w; wk=max(wk,max(smoothstep(hw*(1.1+k*.35),hw*.2,b)*step(.9,k)*exp(-(k-.9)*.95), smoothstep(hw*(.35+k*.12),0.,abs(b-hw*.9-a*.20))*exp(-k*1.5))); } fo=max(fo,wk*smoothstep(.22,.62,fn+wk*.25)); // bow waves and wakes
+          c=mix(c,vec3(.82,.88,.9)*(uSunColor*sh*max(uSunDir.y,.12)/PI+uAmbSky+blastLight(vW,vec3(0,1,0)))*.95,fo*.85*smoothstep(12000.,1500.,dist));
           o=vec4(applyFog(c,vW),1.); }`,
     });
     const m = new THREE.Mesh(g, this.mat); m.frustumCulled = false; this.scene.add(m);
