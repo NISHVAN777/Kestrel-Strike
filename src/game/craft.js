@@ -8,6 +8,8 @@ export const TYPES = {
   player: { model: 'kestrel', scheme: 'kestrel', name: 'KESTREL', hp: 100, pitch: 1.18, roll: 3.6, yaw: 0.42, vmax: 330, vab: 520, r: 9 },
   wing: { model: 'kestrel', scheme: 'kestrel', name: 'JUNO', hp: 160, pitch: 0.95, roll: 2.8, yaw: 0.35, vmax: 320, vab: 460, r: 9 },
   bandit: { model: 'bandit', scheme: 'bandit', name: 'VANTA', hp: 42, pitch: 0.74, roll: 2.6, yaw: 0.3, vmax: 285, vab: 390, r: 12, score: 100 },
+  dart: { model: 'bandit', scheme: 'dart', name: 'DART', hp: 30, pitch: 0.9, roll: 3.1, yaw: 0.34, vmax: 310, vab: 440, r: 12, score: 150 },
+  hammer: { model: 'bandit', scheme: 'hammer', name: 'HAMMER', hp: 84, pitch: 0.66, roll: 2.2, yaw: 0.28, vmax: 270, vab: 360, r: 12, score: 200 },
   ace: { model: 'bandit', scheme: 'ace', name: 'SERAPH', hp: 260, pitch: 1.0, roll: 3.4, yaw: 0.4, vmax: 325, vab: 490, r: 11, score: 1000 },
   bomber: { model: 'bomber', scheme: 'bomber', name: 'HAULER', hp: 190, pitch: 0.2, roll: 0.6, yaw: 0.12, vmax: 178, vab: 178, r: 20, score: 300 },
 };

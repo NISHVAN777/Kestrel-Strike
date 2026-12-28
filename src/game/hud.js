@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { clamp, smooth } from '../core/gfx.js';
 import { MAX_MSL, AIR } from './game.js';
+import { progress } from './levels.js';
 
 const INK = '#f3eee2', HOT = '#ff5a26', FOE = '#ff5449', PAL = '#8fe3d0', DIM = 'rgba(243,238,226,.72)';
 const v = new THREE.Vector3(), w = new THREE.Vector3();
@@ -16,7 +17,7 @@ export class HUD {
   draw(G, cam) {
     const g = this.g; if (this.c.width !== Math.floor(innerWidth * this.d)) this.resize(); g.setTransform(this.d, 0, 0, this.d, 0, 0); g.clearRect(0, 0, this.w, this.h); if (!this.on || G.mode === 'menu') return;
     this.cam = cam; const p = G.player, W = this.w, H = this.h, tall = this.touch && H > W, k = this.touch ? clamp(Math.min(W, H) / 480, 0.8, 1.15) : clamp(H / 900, 0.72, 1.25); this.low = tall ? 0.56 : this.touch ? 0.64 : 0.735; g.shadowColor = 'rgba(0,0,0,.8)'; g.shadowBlur = 0; g.shadowOffsetX = g.shadowOffsetY = 1.2; g.lineCap = 'butt'; g.textBaseline = 'middle';
-    if (!p.dead) { this.boresight(G, p, k); this.tapes(G, p, W, H, k); this.targets(G, p, W, H, k); this.stores(G, p, W, H, k); if (!G.result) this.guide(G, p, W, H, k); this.warnings(G, W, H, k); }
+    if (!p.dead) { this.boresight(G, p, k); this.tapes(G, p, W, H, k); if (G.gate) this.rings(G, p, k); this.targets(G, p, W, H, k); this.stores(G, p, W, H, k); if (!G.result) this.guide(G, p, W, H, k); this.warnings(G, W, H, k); }
     this.radar(G, p, W, H, k); this.mission(G, W, H, k);
   }
 
@@ -51,24 +52,34 @@ export class HUD {
     for (const m of G.missiles) if (m.target === p) { const s = this.proj(m.p); if (s.on) { this.line(FOE, 2, s.x, s.y - 10, s.x + 9, s.y + 6, s.x - 9, s.y + 6, s.x, s.y - 10); this.text(String(Math.round(m.p.distanceTo(p.p))), s.x, s.y + 18, 11, FOE, 'center', 700); } }
   }
 
+  /** Race rings: the next one bright, the one after it faint. */
+  rings(G, p, k) {
+    const g = this.g, all = G.course.rings; for (let i = Math.min(G.gateI + 2, all.length - 1); i >= G.gateI; i--) {
+      const q = all[i], now = i === G.gateI, d = q.p.distanceTo(p.p), a = v.set(-q.n.z, 0, q.n.x).normalize().clone(), b = a.clone().cross(q.n).normalize(), pts = []; for (let j = 0; j <= 36; j++) { const t = j / 18 * Math.PI, s = this.proj(q.p.clone().addScaledVector(a, Math.cos(t) * q.r).addScaledVector(b, Math.sin(t) * q.r)); if (s.ok) pts.push(s.x, s.y); }
+      if (pts.length < 8) continue; g.globalAlpha = now ? 1 : 0.4; const wide = clamp(q.r * 26 / d, 2, 12) * k; if (now) this.line('rgba(12,16,20,.45)', wide + 4, ...pts); this.line(now ? HOT : INK, now ? wide : 2, ...pts); g.globalAlpha = 1;
+      if (now) { const s = this.proj(q.p); let top = 1e9; for (let j = 1; j < pts.length; j += 2) top = Math.min(top, pts[j]); if (s.on && top > this.h * 0.1) this.text((d / 1000).toFixed(1) + ' KM', s.x, top - 14 * k, 13 * k, INK, 'center', 700); }
+    }
+  }
+
   /** What to do next to win the fight: a big arrow toward the target and one short instruction. */
   advice(G, p) {
-    const T = G.target; if (!T || T.dead) return null; const d = w.copy(T.p).sub(p.p).length(), off = p.fwd.angleTo(w);
+    const T = G.gate || G.target; if (!T || T.dead) return null; const d = w.copy(T.p).sub(p.p).length(), off = p.fwd.angleTo(w);
     const turn = ((Math.atan2(w.x, -w.z) - Math.atan2(p.fwd.x, -p.fwd.z)) * 57.3 + 540) % 360 - 180, rise = (Math.asin(clamp(w.y / d, -1, 1)) - Math.asin(clamp(p.fwd.y, -1, 1))) * 57.3;
     const tail = !G.sub && !(G.unseen > 0) && off > 1.2 && G.crafts.some((c) => c.team === 1 && !c.dead && c.type !== 'bomber' && c.p.distanceToSquared(p.p) < 1.7e6 && p.fwd.angleTo(v.copy(c.p).sub(p.p)) > 2 && c.fwd.angleTo(v.negate()) < 0.3);
     if (tail) return ['ENEMY BEHIND YOU', 'Turn hard, or dive into the sea to hide', FOE];
     if (off > 0.36) { if (Math.abs(turn) > 150) return ['TURN AROUND', 'Target is behind you', INK]; if (Math.abs(turn) > 14) return [turn < 0 ? 'TURN LEFT' : 'TURN RIGHT', Math.round(Math.abs(turn) / 5) * 5 + '\u00b0 to target', INK]; return [rise > 0 ? 'CLIMB' : 'NOSE DOWN', rise > 0 ? 'Target is above you' : 'Target is below you', INK]; }
+    if (G.gate) return ['FLY THROUGH THE RING', this.touch ? 'Hold Boost to go faster' : 'Hold Shift to go faster', HOT];
     if (G.sub) return ['TARGET AHEAD', this.touch ? 'Tap Leap to jump out and strike' : 'Press Shift to leap out and strike', PAL];
     if (d < 1300 && G.lead) return ['IN GUN RANGE', this.touch ? 'Aim at the orange circle and hold Gun' : 'Aim at the orange circle and hold click', HOT];
     if (d > 4200) return ['CLOSE IN', (this.touch ? 'Hold Boost, ' : 'Hold Shift, ') + (d / 1000).toFixed(1) + ' km to target', INK];
-    if (G.msl <= 0) return ['CLOSE IN', 'Missiles reloading, use the cannon', INK];
+    if (G.msl <= 0) return ['CLOSE IN', G.noMsl ? 'Get near and use the gun' : 'Missiles reloading, use the cannon', INK];
     return G.lockT >= 1 ? ['LOCKED', this.touch ? 'Tap Missile to fire' : 'Press Space to fire a missile', HOT] : ['HOLD STEADY', 'Keep the target near the center to lock', INK];
   }
   guide(G, p, W, H, k) {
-    const T = G.target, g = this.g, now = G.time; let a = this.advice(G, p);
+    const T = G.gate || G.target, g = this.g, now = G.time; let a = this.advice(G, p);
     if (a && this.tip && a[0] !== this.tip[0] && now > this.tipT && now - this.tipT < 0.5) a = this.tip; else if (!this.tip || !a || a[0] !== this.tip[0]) this.tipT = now; // no flicker between two tips
     this.tip = a; if (!a || G.choice) return;
-    if (T) { w.copy(T.p).applyMatrix4(this.cam.matrixWorldInverse); const s = this.proj(T.p); w.copy(T.p).applyMatrix4(this.cam.matrixWorldInverse); if (!s.on) { const ang = Math.atan2(-w.y, w.x), R = Math.min(W, H) * 0.25, d = T.p.distanceTo(p.p), pulse = 1 + 0.1 * Math.sin(now * 7); g.save(); g.translate(W / 2 + Math.cos(ang) * R, H / 2 + Math.sin(ang) * R); g.save(); g.rotate(ang); g.scale(k * pulse, k * pulse); g.fillStyle = FOE; g.beginPath(); g.moveTo(34, 0); g.lineTo(-10, -25); g.lineTo(2, 0); g.lineTo(-10, 25); g.fill(); g.restore(); this.text(T.t.name + ' ' + (d / 1000).toFixed(1) + ' KM', -Math.cos(ang) * 14 * k, (Math.sin(ang) > 0.3 ? -40 : 42) * k, 13 * k, FOE, 'center', 700); g.restore(); } }
+    if (T) { w.copy(T.p).applyMatrix4(this.cam.matrixWorldInverse); const s = this.proj(T.p); w.copy(T.p).applyMatrix4(this.cam.matrixWorldInverse); if (!s.on) { const ang = Math.atan2(-w.y, w.x), R = Math.min(W, H) * 0.25, d = T.p.distanceTo(p.p), pulse = 1 + 0.1 * Math.sin(now * 7); g.save(); g.translate(W / 2 + Math.cos(ang) * R, H / 2 + Math.sin(ang) * R); const col = G.gate ? HOT : FOE; g.save(); g.rotate(ang); g.scale(k * pulse, k * pulse); g.fillStyle = col; g.beginPath(); g.moveTo(34, 0); g.lineTo(-10, -25); g.lineTo(2, 0); g.lineTo(-10, 25); g.fill(); g.restore(); this.text(T.t.name + ' ' + (d / 1000).toFixed(1) + ' KM', -Math.cos(ang) * 14 * k, (Math.sin(ang) > 0.3 ? -40 : 42) * k, 13 * k, col, 'center', 700); g.restore(); } }
     if (G.warn === 3) return; g.font = `700 ${30 * k}px "Saira Extra Condensed",sans-serif`; g.textAlign = 'center'; g.fillStyle = a[2]; g.fillText(a[0], W / 2, H * this.low); this.text(a[1], W / 2, H * this.low + 25 * k, 13 * k, INK, 'center');
   }
 
@@ -83,12 +94,12 @@ export class HUD {
   radar(G, p, W, H, k) {
     const g = this.g, T = this.touch, R = this.radarR(W, H, k), cx = R + (T ? this.inset[3] + 14 : 28 * k), cy = T ? this.inset[0] + 94 * k + R : H - R - 28 * k, range = 7000, hd = Math.atan2(p.fwd.x, -p.fwd.z); g.fillStyle = 'rgba(12,16,20,.38)'; g.beginPath(); g.arc(cx, cy, R, 0, 7); g.fill(); g.strokeStyle = DIM; g.lineWidth = 1; g.stroke(); g.beginPath(); g.arc(cx, cy, R / 2, 0, 7); g.stroke();
     const dot = (q, c, s) => { const dx = q.x - p.p.x, dz = q.z - p.p.z, X = (dx * Math.cos(hd) + dz * Math.sin(hd)) / range, Y0 = (-dx * Math.sin(hd) + dz * Math.cos(hd)) / range, l = Math.hypot(X, Y0), m = l > 0.94 ? 0.94 / l : 1; g.fillStyle = c; g.beginPath(); g.arc(cx + X * m * R, cy + Y0 * m * R, s, 0, 7); g.fill(); };
-    dot({ x: 60, z: 80 }, 'rgba(243,238,226,.35)', 6 * k); for (const c of G.crafts) if (c !== p && !c.dead) dot(c.p, c.team ? FOE : PAL, c.type === 'bomber' ? 5 * k : 3.2 * k); for (const m of G.missiles) dot(m.p, INK, 1.6 * k); this.line(INK, 1.8, cx - 5 * k, cy + 5 * k, cx, cy - 7 * k, cx + 5 * k, cy + 5 * k);
+    dot({ x: 60, z: 80 }, 'rgba(243,238,226,.35)', 6 * k); for (const c of G.crafts) if (c !== p && !c.dead) dot(c.p, c.team ? FOE : PAL, c.type === 'bomber' ? 5 * k : 3.2 * k); for (const m of G.missiles) dot(m.p, INK, 1.6 * k); if (G.gate) dot(G.gate.p, HOT, 4 * k); this.line(INK, 1.8, cx - 5 * k, cy + 5 * k, cx, cy - 7 * k, cx + 5 * k, cy + 5 * k);
   }
 
   mission(G, W, H, k) {
-    const g = this.g, x = this.touch ? this.inset[3] + 14 : 30 * k, y = this.touch ? this.inset[0] + 20 * k : 36 * k; if (G.mode !== 'free') { this.text(`SCORE ${G.score}`, x, y, 15 * k, INK, 'left', 700); const n = G.crafts.filter((c) => c.team && !c.dead).length; this.text(n ? `${n} HOSTILE${n > 1 ? 'S' : ''}` : 'SKIES CLEAR', x, y + 22 * k, 13 * k, n ? FOE : PAL); this.text(`CITY ${G.city}%`, x, y + 43 * k, 13 * k, G.city < 50 ? FOE : DIM); }
-    if (G.titleT > 0 && G.title && !(this.touch && G.sub)) { const a = smooth(0, 0.6, G.titleT); g.globalAlpha = a; g.font = `800 ${56 * k}px "Saira Extra Condensed",sans-serif`; g.textAlign = 'center'; g.fillStyle = INK; g.fillText(G.title, W / 2, H * 0.235); g.globalAlpha = 1; }
+    const g = this.g, x = this.touch ? this.inset[3] + 14 : 30 * k, y = this.touch ? this.inset[0] + 20 * k : 36 * k; if (G.mode !== 'free') { this.text((G.level ? `LEVEL ${G.level.n}   ` : 'SCORE ') + G.score, x, y, 15 * k, INK, 'left', 700); const n = G.crafts.filter((c) => c.team && !c.dead).length; this.text(n ? `${n} HOSTILE${n > 1 ? 'S' : ''}` : 'SKIES CLEAR', x, y + 22 * k, 13 * k, n ? FOE : PAL); if (G.level) { const [s, bad] = progress(G); this.text(s, x, y + 43 * k, 13 * k, bad ? FOE : INK, 'left', 700); } else this.text(`CITY ${G.city}%`, x, y + 43 * k, 13 * k, G.city < 50 ? FOE : DIM); }
+    if (G.titleT > 0 && G.title && !(this.touch && G.sub)) { const a = smooth(0, 0.6, G.titleT), ty = this.touch && W < H ? Math.max(H * 0.235, this.inset[0] + 150 * k + 2 * this.radarR(W, H, k)) : H * 0.235; /* upright: below the radar */ g.globalAlpha = a; g.font = `800 ${56 * k}px "Saira Extra Condensed",sans-serif`; g.textAlign = 'center'; g.fillStyle = INK; g.fillText(G.title, W / 2, ty); if (G.level && G.sub2) this.text(G.sub2, W / 2, ty + 40 * k, Math.min(15 * k, W * 0.92 / (G.sub2.length * 0.62)), INK, 'center', 700); g.globalAlpha = 1; }
     if (G.killT > 0) { g.globalAlpha = smooth(0, 0.4, G.killT); this.text(`${G.killName} DESTROYED`, W / 2, H * 0.33, 16 * k, HOT, 'center', 700); g.globalAlpha = 1; }
     if (G.mode === 'free' && G.player.dead) this.text('RESETTING', W / 2, H / 2, 18 * k, INK, 'center', 700);
   }
