@@ -26,28 +26,30 @@ function layer({ rings, seg, n, spacing, inner, seed }) {
         float fade = smoothstep(R,R*.86,d)*smoothstep(${(inner * 0.9).toFixed(1)}-1.,${inner.toFixed(1)},d); if(fade<=0.||max(abs(xz.x),abs(xz.y))>16000.) return;
         float h=heightAt(xz); if(h<9.) return; vec4 land=textureLod(uLandTex,xz/WORLD+.5,0.); vec2 nn=land.xy*2.-1.; float ny=sqrt(max(.03,1.-dot(nn,nn)));
         float r3=hash12(cell+71.), r4=hash12(cell-33.);
-        float forest=forestMask(xz,h,ny); if(forest < r3*.72+.04) return;
-        float con = step(r4, smoothstep(120.,480.,h)*.85+.15);          // conifers take over with altitude
-        float H=(con>.5?mix(19.,36.,r.x):mix(12.,21.,r.y))*fade; float W=con>.5?H*.21:H*.42;
+        float forest=forestMask(xz,h,ny), bush=0.; if(forest < r3*.72+.04){ ${inner ? 'return;' : `float n=textureLod(uNoiseTex,xz/310.,0.).r; if(d>520.||ny<.72||h<10.||h>1150.||r3>smoothstep(.42,.62,n)*.75||length(xz-CITY_C)<1900.) return; bush=1.;`} }
+        float con = step(r4, smoothstep(120.,480.,h)*.85+.15)*(1.-bush);          // conifers take over with altitude
+        float H=(con>.5?mix(19.,36.,r.x):mix(12.,21.,r.y))*fade; float W=con>.5?H*.21:H*.37; if(bush>.5){ H=mix(2.2,5.5,r.y*r.y)*fade; W=H*.8; }
         vec3 p=position; vec3 q; vec3 nrm;
-        if(p.y<0.){ float t=-1.-p.y; q=vec3(p.x*H*.022,t*H*.35,p.z*H*.022); nrm=vec3(p.x,0,p.z); vT.x=0.; }
-        else { float t=p.y; float jag=.62+.68*hash12(vec2(p.x*37.+p.y*91.,p.z*53.)+cell); float rad, y;
-          if(con>.5){ rad=(1.-t)*(.72+.42*fract(t*${rings / 2}.+.02))*jag; y=mix(.12,1.,t); nrm=normalize(vec3(p.x,.45,p.z)); }
-          else { rad=sqrt(max(0.,1.-pow(2.*t-.86,2.)*.98))*step(t,.995)*step(.005,t)*jag; y=mix(.26,1.,t); nrm=normalize(vec3(p.x*rad,(t-.45)*1.8,p.z*rad)); }
-          q=vec3(p.x*rad*W,y*H,p.z*rad*W); vT.x=1.; }
+        if(p.y<0.){ float t=-1.-p.y; q=vec3(p.x*H*.022,t*H*.35,p.z*H*.022); nrm=vec3(p.x,0,p.z); vT.x=0.; vT.w=t*.3; }
+        else { float t=p.y; float jag=.72+.5*hash12(vec2(p.x*37.+p.y*91.,p.z*53.)+cell); float rad, y, lob=0.;
+          if(con>.5){ float tier=fract(t*${(rings / 2).toFixed(1)}+.02); rad=(1.-t)*(.62+.62*tier)*jag; y=mix(.10,1.,t)-rad*.10*tier; lob=tier; nrm=normalize(vec3(p.x,.45,p.z)); }
+          else { rad=sqrt(max(0.,1.-pow(2.*t-.86,2.)*.98))*step(t,.995)*step(.005,t); nrm=normalize(vec3(p.x*rad,(t-.45)*1.8,p.z*rad)); vec3 L=nrm; float best=-1.; // a crown is a heap of leafy domes, each with its own lit top and dark foot
+            for(int i=0;i<${inner ? 3 : 6};i++){ vec2 e=hash22(cell*1.7+float(i)*13.); float u=e.y*1.5-.45, s=sqrt(max(0.,1.-u*u)); vec3 q=vec3(cos(e.x*6.28)*s,u,sin(e.x*6.28)*s); float k=dot(nrm,q); if(k>best){ best=k; L=q; } }
+            lob=smoothstep(.45,.98,best); rad*=(.70+.44*lob)*mix(1.,jag,.45); y=mix(bush>.5?.02:.24,1.,t)+.07*lob-.03; nrm=normalize(nrm*1.7-L*.75+vec3(0,.12,0)); }
+          q=vec3(p.x*rad*W,y*H,p.z*rad*W); vT.x=1.+bush; vT.w=mix(.30,1.,lob)*mix(.55,1.,clamp(y,0.,1.)); }
         float gust=textureLod(uNoiseTex,xz/900.-uTime*vec2(.021,.015),0.).r; q.xz += (vec2(.82,.57)*(gust-.35)*.075+vec2(sin(uTime*1.7+cell.x*.7+cell.y),cos(uTime*2.3+cell.y*.9))*(.006+.016*gust))*q.y*q.y/H; // gusts roll across the forest
         float an=r4*6.28; q.xz=mat2(cos(an),-sin(an),sin(an),cos(an))*q.xz; nrm.xz=mat2(cos(an),-sin(an),sin(an),cos(an))*nrm.xz;
-        vW=vec3(xz.x,h-.4,xz.y)+q; vN=normalize(nrm+vec3(nn.x,0.,nn.y)*.6); vT.y=con; vT.z=r3; vT.w=q.y/H;
+        vW=vec3(xz.x,h-.4,xz.y)+q; vN=normalize(nrm+vec3(nn.x,0.,nn.y)*.6); vT.y=con; vT.z=hash12(cell+7.);
         gl_Position=projectionMatrix*viewMatrix*vec4(vW,1.); }`,
     frag: /* glsl */ `in vec3 vW,vN; in vec4 vT; out vec4 o;
       void main(){ vec4 land=texture(uLandTex,vW.xz/WORLD+.5); float d=distance(vW,uCam);
         float lf=texture(uNoiseTex,(vW.xz+vW.y*vec2(.7,-.6))/9.).r;
-        if(vT.x>.5 && d<900. && lf<.40+.1*vT.z) discard;
-        vec3 leaf=mix(mix(vec3(.05,.085,.022),vec3(.105,.105,.028),vT.z), vec3(.02,.045,.02)*(1.+.5*vT.z), vT.y);
-        vec3 col=vT.x>.5?leaf*(.55+.9*lf):vec3(.07,.05,.035); float sh=land.z*cloudShadow(vW); vec3 N=normalize(vN);
-        vec3 V=normalize(uCam-vW); float nl=max(dot(N,uSunDir)*.75+.25,0.); float tr=pow(max(dot(-V,uSunDir),0.),4.)*.6;
-        float ao=mix(.35,1.,vT.w)*land.w;
-        o=vec4(col*((nl+tr)*sh*ao*uSunColor/PI*1.15+ao*mix(uAmbGround,uAmbSky,N.y*.5+.5)),1.); }`,
+        float lg=texture(uNoiseTex,(vW.zx-vW.y*vec2(.5,.8))/3.7).r; vec3 V=normalize(uCam-vW); if(vT.x>.5 && d<900. && lf*.6+lg*.4+abs(dot(normalize(vN),V))*.75 < .64) discard; // leaves break up the outline only
+        vec3 broad=mix(vec3(.030,.066,.016),vec3(.085,.115,.026),vT.z); broad=mix(broad,vec3(.19,.105,.022),step(.975,vT.z)*.7); vec3 leaf=mix(broad, mix(vec3(.013,.034,.018),vec3(.032,.058,.024),vT.z), vT.y);
+        vec3 col=vT.x>.5?leaf*mix(.95,.18+1.75*smoothstep(.25,.75,lf*.45+lg*.55),smoothstep(1600.,300.,d)):vec3(.07,.05,.035); float sh=land.z*cloudShadow(vW); vec4 nx=texture(uNoiseTex,(vW.xz+vW.y*vec2(.4,.9))/5.3)-.5; vec3 N=normalize(normalize(vN)+vec3(nx.b,nx.r*.4,nx.a)*.9*smoothstep(1100.,200.,d));
+        float nl=max(dot(N,uSunDir)*.75+.25,0.); float tr=pow(max(dot(-V,uSunDir),0.),4.)*.6;
+        float ao=vT.w*land.w; tr*=.4+.8*lf;
+        o=vec4(col*((nl+tr)*sh*mix(.45,1.,vT.w)*uSunColor/PI*1.3+ao*mix(uAmbGround,uAmbSky,N.y*.5+.5)),1.); }`,
   });
   const mesh = new THREE.Mesh(g, m); mesh.frustumCulled = false; return mesh;
 }
@@ -59,8 +61,8 @@ export class Foliage {
     this.scene.children.slice().forEach((m) => { m.geometry.dispose(); m.material.dispose(); this.scene.remove(m); });
     if (!density) return;
     if (density < 1) { this.scene.add(layer({ rings: 6, seg: 5, n: 30, spacing: 14, inner: 0, seed: 5 }), layer({ rings: 4, seg: 3, n: 64, spacing: 34, inner: 30 * 14 * 0.42, seed: 5 })); return; }
-    const near = density > 1 ? 72 : 48, far = density > 1 ? 210 : 132;
-    this.scene.add(layer({ rings: 8, seg: 7, n: near, spacing: 13, inner: 0, seed: 5 }));
-    this.scene.add(layer({ rings: 4, seg: 4, n: far, spacing: density > 1 ? 23 : 28, inner: near * 13 * 0.42, seed: 5 }));
+    const near = density > 1 ? 80 : 58, far = density > 1 ? 220 : 148;
+    this.scene.add(layer({ rings: 8, seg: 8, n: near, spacing: 11, inner: 0, seed: 5 }));
+    this.scene.add(layer({ rings: 4, seg: 4, n: far, spacing: density > 1 ? 21 : 24, inner: near * 11 * 0.42, seed: 5 }));
   }
 }

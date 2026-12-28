@@ -29,24 +29,26 @@ export class Particles {
     const q = new THREE.InstancedBufferGeometry(); q.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3)); q.setIndex([0, 1, 2, 0, 2, 3]); q.instanceCount = MAX;
     this.u = { t0: { value: null }, t1: { value: null }, t2: { value: null } };
     const m = new THREE.Mesh(q, material({ uniforms: this.u, transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
-      vert: /* glsl */ `uniform sampler2D t0,t1,t2; out vec2 vQ; flat out vec4 vI; out vec3 vW; out float vZ; flat out float vHeat;
-        void main(){ ivec2 i=ivec2(gl_InstanceID%${S},gl_InstanceID/${S}); vec4 p=texelFetch(t0,i,0), v=texelFetch(t1,i,0), c=texelFetch(t2,i,0); vQ=position.xy; vI=vec4(0); vW=p.xyz; vZ=0.; vHeat=0.; if(p.w>=v.w){ gl_Position=vec4(2.,2.,2.,0.); return; }
+      vert: /* glsl */ `uniform sampler2D t0,t1,t2; out vec2 vQ; flat out vec4 vI; out vec3 vW, vO; out float vZ; flat out float vHeat;
+        void main(){ ivec2 i=ivec2(gl_InstanceID%${S},gl_InstanceID/${S}); vec4 p=texelFetch(t0,i,0), v=texelFetch(t1,i,0), c=texelFetch(t2,i,0); vQ=position.xy; vI=vec4(0); vW=p.xyz; vO=vec3(0); vZ=0.; vHeat=0.; if(p.w>=v.w){ gl_Position=vec4(2.,2.,2.,0.); return; }
           float k=p.w/v.w; int ty=int(c.x+.5); float s=mix(c.y,c.z,1.-pow(1.-k,ty==${P.TRAIL}?2.:3.)); vI=vec4(c.x,k,c.w,s); vec3 R=vec3(viewMatrix[0][0],viewMatrix[1][0],viewMatrix[2][0]), U=vec3(viewMatrix[0][1],viewMatrix[1][1],viewMatrix[2][1]); vec2 q=position.xy;
           if(ty==${P.SPARK}||ty==${P.DEBRIS}){ vec3 d=normalize(v.xyz+1e-3); vec3 sd=normalize(cross(d,normalize(uCam-p.xyz))); float l=ty==${P.SPARK}?s*(1.+length(v.xyz)*.10):s*1.3; vW=p.xyz+sd*q.x*s+d*q.y*l; }
-          else { float a=c.w*6.283+(c.w-.5)*p.w*1.2; q=mat2(cos(a),-sin(a),sin(a),cos(a))*q; vW=p.xyz+(R*q.x+U*q.y)*s; }
+          else { float a=c.w*6.283+(c.w-.5)*p.w*1.2; q=mat2(cos(a),-sin(a),sin(a),cos(a))*q; vO=R*q.x+U*q.y; vW=p.xyz+vO*s; }
           vec4 e=viewMatrix*vec4(vW,1.); vZ=-e.z; gl_Position=projectionMatrix*e; }`,
-      frag: /* glsl */ `in vec2 vQ; flat in vec4 vI; in vec3 vW; in float vZ; flat in float vHeat; out vec4 o;
+      frag: /* glsl */ `in vec2 vQ; flat in vec4 vI; in vec3 vW, vO; in float vZ; flat in float vHeat; out vec4 o;
         void main(){ int ty=int(vI.x+.5); float k=vI.y, r=length(vQ); if(r>1.) discard; float zo=linDepth(textureLod(uDepthTex,gl_FragCoord.xy/uRes,0.).r); float soft=clamp((zo-vZ)/max(vI.w*.6,.3),0.,1.)*(ty==${P.SPLASH}?smoothstep(5.,30.,vZ)*.9+.1*smoothstep(1.,5.,vZ):smoothstep(.5,4.,vZ)); if(soft<=0.) discard;
-          vec3 V=normalize(uCam-vW); float n=texture(uNoiseTex,vQ*.17+vI.z*7.+k*.05).r*.65+texture(uNoiseTex,vQ*.41+vI.z*3.1-k*.08).r*.35; vec3 c=vec3(0); float a=0.;
+          vec3 V=normalize(uCam-vW); vec4 n0=texture(uNoiseTex,vQ*.15+vI.z*7.+k*.05), n1=texture(uNoiseTex,vQ*.40+vI.z*3.1-k*.08+(n0.ba-.5)*.10); float n=n0.r*.58+n1.r*.42; vec3 c=vec3(0); float a=0.;
           float body=smoothstep(1.,.25,r+(n-.5)*1.25); vec3 sun=uSunColor*(.16+.30*pow(max(dot(-V,uSunDir),0.),5.)); vec3 U=vec3(viewMatrix[0][1],viewMatrix[1][1],viewMatrix[2][1]); float lit=.72+.4*vQ.y*n;
-          if(ty==${P.SMOKE}){ a=body*.6*(1.-k)*(1.-k)*smoothstep(.02,.22,k); c=(uAmbSky*.55+sun*.7)*mix(.12,.5,k)*lit*(.55+.9*n)*a+vec3(2.2,.6,.12)*body*exp(-k*16.)*.5; }
-          else if(ty==${P.DUST}){ a=body*.62*(1.-k)*smoothstep(0.,.06,k); c=(uAmbSky*.75+sun*1.05)*vec3(.62,.53,.43)*lit*(.6+.7*n)*a; }
+          // puffs are shaded as lumpy balls: a sunlit side, a dark side and torn edges that dissolve with age
+          vec3 N=normalize(vO+V*sqrt(max(1.-r*r,0.))*.8+(vec3(viewMatrix[0][0],viewMatrix[1][0],viewMatrix[2][0])*(n1.b-.5)+U*(n1.a-.5))*2.6); float lm=clamp(dot(N,uSunDir)*.62+.38,0.,1.); float torn=smoothstep(.0,.42,1.12-r*r-(1.-n)*(.72+.75*k)); vec3 glow=uSunColor*(lm*.30+.26*pow(max(dot(-V,uSunDir),0.),6.)*(1.-torn*.6)), dome=uAmbSky*(.52+.30*N.y);
+          if(ty==${P.SMOKE}){ a=torn*.80*pow(1.-k,1.35)*smoothstep(.02,.16,k); c=(dome+glow)*mix(.10,.42,smoothstep(0.,.75,k))*(.5+n)*a+vec3(3.,.75,.12)*torn*exp(-k*13.)*smoothstep(.42,.66,n)*.9; }
+          else if(ty==${P.DUST}){ a=torn*.70*(1.-k)*smoothstep(0.,.06,k); c=(dome*1.1+glow*1.25)*vec3(.60,.51,.41)*(.55+.8*n)*a; }
           else if(ty==${P.SHOCK}){ float w=.10+.10*k, e=smoothstep(w,0.,abs(r-.86)); a=e*.22*(1.-k)*(1.-k); c=(uAmbSky*1.2+sun+vec3(2.,1.2,.6)*(1.-k))*a; }
-          else if(ty==${P.FIRE}){ float h=clamp(1.15-k*1.5-r*.45+(n-.5)*1.5,0.,1.); a=body*(1.-smoothstep(.45,1.,k))*.85; vec3 f=mix(vec3(1.4,.16,.02),vec3(3.2,1.7,.6),h)*h*h*13.; c=(f/(.25+uSunColor.g*.08+.6)+ (uAmbSky*.4+sun*.4)*.10)*a; a*=.9; }
+          else if(ty==${P.FIRE}){ float h=clamp(1.15-k*1.5-r*.45+(n-.5)*1.5,0.,1.); a=smoothstep(.0,.38,1.18-r*r-(1.-n)*(.70+1.0*k))*(1.-smoothstep(.45,1.,k))*.88; vec3 f=mix(vec3(1.5,.15,.015),mix(vec3(3.,1.15,.22),vec3(3.6,2.6,1.4),smoothstep(.55,1.,h)),smoothstep(.1,.6,h))*h*h*14.; c=(f/(.25+uSunColor.g*.08+.6)+(dome+glow)*.07)*a; a*=.93; }
           else if(ty==${P.SPARK}){ float e=smoothstep(1.,0.,abs(vQ.x))*smoothstep(1.,.2,abs(vQ.y)); c=mix(vec3(14.,8.,3.5),vec3(6.,1.2,.2),k)*e*(1.-k); }
-          else if(ty==${P.TRAIL}){ a=body*.5*pow(1.-k,1.6)*smoothstep(0.,.03,k); c=(uAmbSky*.95+sun*1.15)*lit*a+vec3(9.,3.2,.8)*body*exp(-k*70.); }
+          else if(ty==${P.TRAIL}){ a=mix(body,torn,.65)*.55*pow(1.-k,1.6)*smoothstep(0.,.03,k); c=(dome*1.55+glow*1.7)*a+vec3(9.,3.2,.8)*body*exp(-k*70.); }
           else if(ty==${P.DEBRIS}){ a=step(max(abs(vQ.x),abs(vQ.y)),.7)*(1.-smoothstep(.8,1.,k)); c=(uAmbSky+sun)*.09*a+vec3(3.,.7,.1)*a*exp(-k*4.); }
-          else if(ty==${P.SPLASH}){ a=body*.6*(1.-k); c=(uAmbSky*1.0+sun*1.1)*a; }
+          else if(ty==${P.SPLASH}){ a=torn*(.35+.65*smoothstep(.45,.62,n1.r))*.72*(1.-k); c=(dome*1.6+glow*1.7)*a; }
           else if(ty==${P.FLARE}){ float g=exp(-r*r*7.); c=vec3(16.,9.,4.5)*(g+exp(-r*r*70.)*5.)*(1.-k*k); }
           else if(ty==${P.BUBBLE}){ a=smoothstep(.45,.95,r)*smoothstep(1.,.9,r)*.3+smoothstep(.4,.0,length(vQ-vec2(-.3,.35)))*.7; a*=1.-k*k; c=(uAmbSky*.9+sun*.6)*a; a*=.5; }
           else { float g=exp(-r*r*5.)*(1.-r); c=vec3(20.,11.,5.5)*g*pow(1.-k,2.5); }
@@ -59,9 +61,9 @@ export class Particles {
   }
   burst(type, p, n, speed, life, s0, s1, v = null, up = 0) { for (let i = 0; i < n; i++) { const a = Math.random() * 6.283, c = Math.random() * 2 - 1, s = Math.sqrt(1 - c * c), k = speed * (0.06 + 0.94 * Math.random() ** 1.3); this.emit(type, p.x + c * s0 * 0.3, p.y, p.z + s * s0 * 0.3, Math.cos(a) * s * k + (v?.x || 0), c * k + up + (v?.y || 0), Math.sin(a) * s * k + (v?.z || 0), life * (0.5 + Math.random() * 0.5), s0 * (0.7 + Math.random() * 0.6), s1 * (0.6 + Math.random() * 0.8)); } }
   explosion(p, v, size = 1) {
-    const k = v ? { x: v.x * 0.35, y: v.y * 0.35, z: v.z * 0.35 } : null; this.burst(P.FLASH, p, 1, 0, 0.35, 55 * size, 80 * size); this.emit(P.SHOCK, p.x, p.y, p.z, 0, 0, 0, 0.5 + 0.12 * size, 6 * size, 95 * size); this.burst(P.SMOKE, p, 26 * size | 0, 26 * size, 6, 5 * size, 27 * size, k, 3); // smoke first: later slots draw on top
-    this.burst(P.FIRE, p, 46 * size | 0, 40 * size, 1.7, 4 * size, 15 * size, k); this.burst(P.FIRE, p, 12 * size | 0, 12 * size, 1.2, 7 * size, 20 * size, k);
-    this.burst(P.SPARK, p, 60 * size | 0, 130 * size, 1.5, 0.28, 0.1, k); this.burst(P.DEBRIS, p, 22 * size | 0, 75 * size, 4, 0.7, 0.5, k, 10);
+    const k = v ? { x: v.x * 0.35, y: v.y * 0.35, z: v.z * 0.35 } : null; this.burst(P.FLASH, p, 1, 0, 0.35, 55 * size, 80 * size); this.emit(P.SHOCK, p.x, p.y, p.z, 0, 0, 0, 0.5 + 0.12 * size, 6 * size, 95 * size); this.burst(P.SMOKE, p, 30 * size | 0, 27 * size, 7, 4 * size, 24 * size, k, 4); this.burst(P.SMOKE, p, 14 * size | 0, 46 * size, 4.5, 2.5 * size, 13 * size, k, 6); // smoke first: later slots draw on top
+    this.burst(P.FIRE, p, 50 * size | 0, 44 * size, 1.9, 3 * size, 13 * size, k, 3); this.burst(P.FIRE, p, 12 * size | 0, 12 * size, 1.2, 7 * size, 20 * size, k);
+    this.burst(P.SPARK, p, 80 * size | 0, 140 * size, 1.7, 0.24, 0.08, k); this.burst(P.DEBRIS, p, 22 * size | 0, 75 * size, 4, 0.7, 0.5, k, 10);
   }
   /** Dust skirt racing outward along the ground. */
   skirt(p, n, speed, s0, s1, life = 5) { for (let i = 0; i < n; i++) { const a = Math.random() * 6.283, k = speed * (0.35 + Math.random() * 0.75), r = s0 * Math.random(); this.emit(P.DUST, p.x + Math.cos(a) * r, p.y + Math.random() * s0, p.z + Math.sin(a) * r, Math.cos(a) * k, Math.random() * speed * 0.22, Math.sin(a) * k, life * (0.6 + Math.random() * 0.6), s0 * (0.7 + Math.random() * 0.5), s1 * (0.6 + Math.random() * 0.7)); } }

@@ -80,13 +80,13 @@ export class Ocean {
       frag: /* glsl */ `in vec3 vW; in vec2 vB; in float vH; out vec4 o; uniform sampler2D uS0,uS1,uSceneTex,uCloudTex; uniform int uSSR;
         // March the reflected ray through the opaque depth buffer.
         vec4 ssr(vec3 P, vec3 R, float dist){
-          float t=max(.6,dist*.012), grow=uSSR>30?1.17:1.26; float j=ign(gl_FragCoord.xy+fract(uTime*7.)*37.); t*=1.+(grow-1.)*j; float pt=0.;
+          float t=max(.6,dist*.012), grow=uSSR>30?1.17:uSSR>22?1.21:1.25; float j=ign(gl_FragCoord.xy+fract(uTime*7.)*37.); t*=1.+(grow-1.)*j; float pt=0.;
           for(int i=0;i<uSSR;i++){ vec3 q=P+R*t; vec4 c=uViewProj*vec4(q,1.); if(c.w<=0.) break; vec2 uv=c.xy/c.w*.5+.5; if(uv!=clamp(uv,0.,1.)) break;
             float z=linDepth(textureLod(uDepthTex,uv,0.).r);
             if(z<c.w && z>c.w-max(8.,(t-pt)*1.9)-dist*.01){ float a=pt,b=t; vec2 hu=uv;
-              for(int k=0;k<5;k++){ float m=(a+b)*.5; vec4 e=uViewProj*vec4(P+R*m,1.); hu=e.xy/e.w*.5+.5; if(linDepth(textureLod(uDepthTex,hu,0.).r)<e.w) b=m; else a=m; }
-              vec3 hp=worldPos(hu,textureLod(uDepthTex,hu,0.).r); if(hp.y<-.5) return vec4(0);
-              vec2 ed=smoothstep(0.,.09,hu)*smoothstep(1.,.93,hu); return vec4(applyFog(textureLod(uSceneTex,hu,0.).rgb,hp), ed.x*ed.y*float(z<uNearFar.y*.6)); }
+              for(int k=0;k<6;k++){ float m=(a+b)*.5; vec4 e=uViewProj*vec4(P+R*m,1.); hu=e.xy/e.w*.5+.5; if(linDepth(textureLod(uDepthTex,hu,0.).r)<e.w) b=m; else a=m; }
+              vec3 hp=worldPos(hu,textureLod(uDepthTex,hu,0.).r); if(hp.y<-.5){ pt=t; t*=grow; continue; } // that was the sea bed behind the surface: keep going
+              vec2 ed=smoothstep(0.,.09,hu)*smoothstep(1.,.93,hu); vec2 sm=vec2(.0006,.0045)*(1.+min(dist*.0015,2.)); vec3 hc=(textureLod(uSceneTex,hu,0.).rgb*2.+textureLod(uSceneTex,hu+sm,0.).rgb+textureLod(uSceneTex,hu-sm,0.).rgb)*.25; /* ripples draw reflections out */ return vec4(applyFog(hc,hp), ed.x*ed.y*float(z<uNearFar.y*.6)); }
             pt=t; t*=grow; }
           return vec4(0); }
         void main(){
@@ -118,12 +118,12 @@ export class Ocean {
           vec3 gp=worldPos(ruv,rd); float th=rd>=1.?400.:length(gp-vW); vec3 abs_=exp(-th*vec3(.17,.055,.038));
           float sh=cloudShadow(vW)*texture(uLandTex,vB/WORLD+.5).z*cityShadow(vW); if(max(abs(vB.x),abs(vB.y))>WORLD*.5) sh=cloudShadow(vW);
           vec3 body=vec3(.006,.045,.058)*(uAmbSky*2.2+uSunColor*sh*max(uSunDir.y,.08)*.55);
-          float sss=pow(max(dot(V,-uSunDir)*.5+.5,0.),3.)*clamp(vH*.35+.25,0.,1.5); body+=vec3(.01,.10,.085)*uSunColor*sh*sss*.22*(1.-F);
+          float sss=pow(max(dot(V,-uSunDir)*.5+.5,0.),3.)*clamp(vH*.35+.25,0.,1.5); body+=vec3(.012,.115,.092)*uSunColor*sh*sss*.34*(1.-F); body*=.82+.5*clamp(vH*.22+.4,0.,1.);
           vec3 refr=textureLod(uSceneTex,ruv,0.).rgb*abs_+body*(1.-abs_)+vec3(.10,.13,.14)*blastLight(vW,vec3(0,1,0));
           vec3 c=mix(refr,refl,F); c+=uSunColor*sh*ggx(N,V,uSunDir,rough,.02)*1.25;
           // whitecaps from the wave Jacobian, plus surf where the sea floor rises
-          float fn=texture(uNoiseTex,vB/13.+sl*.1).r*.6+texture(uNoiseTex,vB/47.).r*.6; float fo=smoothstep(.62,.2,s0.z+(s1.z-1.)*.35)*calm;
-          float surf=smoothstep(-7.,-.3,bed)*smoothstep(.45,.95,fn+.35*sin(bed*1.7+uTime*1.1+fn*5.)); fo=clamp(max(fo*smoothstep(.35,.7,fn),surf),0.,1.); fo=max(fo,smoothstep(2.4,.2,th)*.8*smoothstep(.3,.6,fn));
+          float fn=texture(uNoiseTex,vB/13.+sl*.1).r*.6+texture(uNoiseTex,vB/47.).r*.6; vec2 wv=vec2(dot(vB,vec2(.82,.57)),dot(vB,vec2(-.57,.82))); float lace=mix(.5,texture(uNoiseTex,vB/6.1+sl*.16).g*.6+texture(uNoiseTex,vB.yx/2.7-sl*.1).g*.4,f2); float fo=smoothstep(.70,.22,s0.z+(s1.z-1.)*.42)*calm; float lines=smoothstep(.60,.80,texture(uNoiseTex,wv/vec2(420.,31.)).r)*smoothstep(2600.,400.,dist)*.16*calm; // foam streaks lie along the wind
+          float surf=smoothstep(-7.,-.3,bed)*smoothstep(.45,.95,fn+.35*sin(bed*1.7+uTime*1.1+fn*5.)); fo=clamp(max(max(fo*smoothstep(.30,.62,fn*.55+lace*.55),lines*lace),surf*(.45+.75*lace)),0.,1.); fo=max(fo,smoothstep(2.4,.2,th)*.8*smoothstep(.3,.6,fn*.5+lace*.5));
           float wk=0.; for(int i=0;i<8;i++){ vec4 S=uShips[i]; if(S.w<=0.) continue; vec2 q=vB-S.xy; float R=S.w*4.; if(dot(q,q)>R*R) continue; vec2 h=vec2(cos(S.z),sin(S.z)); float a=S.w*.46-dot(q,h), b=abs(q.y*h.x-q.x*h.y); if(a<0.) continue; float hw=S.w*.075, k=a/S.w; wk=max(wk,max(smoothstep(hw*(1.1+k*.35),hw*.2,b)*step(.9,k)*exp(-(k-.9)*.95), smoothstep(hw*(.35+k*.12),0.,abs(b-hw*.9-a*.20))*exp(-k*1.5))); } fo=max(fo,wk*smoothstep(.22,.62,fn+wk*.25)); // bow waves and wakes
           c=mix(c,vec3(.82,.88,.9)*(uSunColor*sh*max(uSunDir.y,.12)/PI+uAmbSky+blastLight(vW,vec3(0,1,0)))*.95,fo*.85*smoothstep(12000.,1500.,dist));
           o=vec4(applyFog(c,vW),1.); }`,

@@ -36,10 +36,10 @@ void main(){
     float rn=hash12(id+floor(seed*4096.)), rm=hash12(id*1.7+floor(seed*911.)+5.); vec3 room=vec3(.42); if(dist<ROOMS){ vec3 T=normalize(cross(N,vec3(0,1,0))+1e-5), I=-V; vec3 r=vec3(dot(I,T),I.y,max(-dot(I,N),.04)); vec2 P=f*cell; float D=5.2; vec3 tv=vec3(((r.x>0.?cell.x:0.)-P.x)/(abs(r.x)<1e-4?1e-4:r.x),((r.y>0.?cell.y:0.)-P.y)/(abs(r.y)<1e-4?1e-4:r.y),D/r.z); float t=min(tv.x,min(tv.y,tv.z)); vec3 h=vec3(P,0.)+r*t;
     room = tv.y<=t+1e-4?(r.y>0.?vec3(.75):vec3(.22,.17,.13)):(tv.z<=t+1e-4?mix(vec3(.62,.56,.48),vec3(.42,.48,.52),rm):vec3(.5,.48,.45)); if(tv.z<=t+1e-4&&h.y<1.2) room*=.45; room*=mix(1.,.35,h.z/D); 
     float blind=step(.62,rm)*step(1.-rn*.75,f.y); room=mix(room,vec3(.62,.6,.55)*(.8+.2*step(.5,fract(f.y*22.))),blind*(k==${K.SHOP}?0.:1.)); room=mix(vec3(.42),room,aa*smoothstep(ROOMS,ROOMS*.389,dist)); }
-    float busy=k==${K.GLASS}?.13+.16*hr:.24+.12*hr; float on=step(1.-busy*uNight*1.25-.03,rn*.75+.25*hash12(vec2(id.y*3.1,floor(id.x/5.)+seed*77.))); on=mix(busy*uNight*.42+.02,on,aa); if(k==${K.SHOP}) on=max(on,uNight*.9);
+    float busy=k==${K.GLASS}?.22+.20*hr:.27+.13*hr; float on=step(1.-busy*uNight*1.25-.03,rn*.75+.25*hash12(vec2(id.y*3.1,floor(id.x/5.)+seed*77.))); on=mix(busy*uNight*.42+.02,on,aa); if(k==${K.SHOP}) on=max(on,uNight*.9);
     vec3 lamp=k==${K.GLASS}?mix(vec3(1.,.83,.60),vec3(.80,.92,1.),step(.45,hg)):mix(vec3(1.,.62,.30),vec3(1.,.80,.52),rm);
     if(k==${K.SHOP}){ float c=hash12(vec2(id.x,seed*51.)); lamp=mix(lamp,mix(vec3(1.,.35,.25),vec3(.3,.75,1.),step(.5,c)),step(.6,rm)*smoothstep(.72,.8,f.y)); }
-    emis=lamp*room*on*win*(.18+.78*uNight)*(k==${K.SHOP}?1.5:1.); vec3 tint=mix(vec3(.10,.15,.17),mix(vec3(.07,.13,.13),vec3(.16,.13,.085),step(.8,hr)),step(.5,hg)); col=mix(frame,room*tint*.75,win); glass=win; rough=mix(.8,.07+.05*rm,win);
+    emis=lamp*room*on*win*(.18+.78*uNight)*(k==${K.SHOP}?1.5:1.); vec3 tint=mix(vec3(.075,.135,.185),mix(vec3(.05,.135,.125),vec3(.20,.135,.07),step(.7,hr)),step(.5,hg)); if(k==${K.GLASS}){ float line=smoothstep(.10,.03,abs(fract(u/(cell.x*9.))-.5)*9.)*step(.80,fract(seed*37.)); emis+=mix(vec3(.25,.75,1.),vec3(1.,.42,.22),step(.5,fract(seed*91.)))*line*uNight*1.1; } /* light strips up some towers */ col=mix(frame,room*tint*.75,win); glass=win; rough=mix(.8,.07+.05*rm,win);
     if(k==${K.WALL}) ao*=mix(1.,.62+.38*smoothstep(1.-b.y,.55,f.y),win*aa); // lintel shadow on recessed panes
     N=normalize(N+(vec3(rn,hash12(id+77.),hash12(id+31.))-.5)*(k==${K.GLASS}?.028:.012)*win*aa);
   }

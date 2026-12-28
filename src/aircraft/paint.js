@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { rng } from '../core/gfx.js';
+import { rng, shared } from '../core/gfx.js';
 
 // Every PBR map is drawn at load: albedo plus a data map (R roughness, G surface height, B metalness).
 // Two projections cover the airframe: planform (x,z) and profile (z,y; left half on top, right half below).
@@ -104,25 +104,28 @@ export function paintMaterial(schemeName, cfg, physical) {
   const T = cache[schemeName] ||= [...planform(cfg, S), ...profile(cfg, S)].map((c, i) => {
     const t = new THREE.CanvasTexture(c); t.flipY = false; t.anisotropy = 8; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.colorSpace = i % 2 ? THREE.NoColorSpace : THREE.SRGBColorSpace; return t;
   });
-  const m = physical ? new THREE.MeshPhysicalMaterial({ clearcoat: 0.35, clearcoatRoughness: 0.28 }) : new THREE.MeshStandardMaterial();
+  const m = physical ? new THREE.MeshPhysicalMaterial({ clearcoat: 0.5, clearcoatRoughness: 0.2 }) : new THREE.MeshStandardMaterial();
   m.onBeforeCompile = (s) => {
-    Object.assign(s.uniforms, { tTA: { value: T[0] }, tTD: { value: T[1] }, tSA: { value: T[2] }, tSD: { value: T[3] } });
+    Object.assign(s.uniforms, { tTA: { value: T[0] }, tTD: { value: T[1] }, tSA: { value: T[2] }, tSD: { value: T[3] }, uNoiseTex: shared.uNoiseTex });
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 objP, objN; varying vec3 vOP, vON;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvOP=objP; vON=objN;');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', /* glsl */ `#include <common>
-      varying vec3 vOP, vON; uniform sampler2D tTA,tTD,tSA,tSD;
+      varying vec3 vOP, vON; uniform sampler2D tTA,tTD,tSA,tSD,uNoiseTex;
       vec2 uvT(vec3 p){ return vec2(p.x/${W}.+.5, p.z/${L}.+.5); }
       vec2 uvS(vec3 p, float r){ return vec2(p.z/${L}.+.5, (r+(4.5-clamp(p.y,-1.45,4.45))/${SY}.)*.5); }
       float paintH(vec3 p, float w, float r){ return mix(texture2D(tSD,uvS(p,r)).g, texture2D(tTD,uvT(p)).g, w); }`)
       .replace('#include <map_fragment>', /* glsl */ `
         vec3 on_=normalize(vON); float pw=smoothstep(.42,.62,abs(on_.y)); float pr=on_.x>0.?1.:0.;
         diffuseColor.rgb=mix(texture2D(tSA,uvS(vOP,pr)).rgb, texture2D(tTA,uvT(vOP)).rgb, pw); vec4 pd=mix(texture2D(tSD,uvS(vOP,pr)), texture2D(tTD,uvT(vOP)), pw);
-        diffuseColor.rgb*= on_.y<-.4 ? .82 : 1.;`)
-      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor=clamp(pd.r*.95,.16,1.);')
+        diffuseColor.rgb*= on_.y<-.4 ? .82 : 1.;
+        // wear: soot and oil drawn back along the airflow, blotchy sun-bleaching, and grime where surfaces meet
+        vec2 fl=vec2(vOP.z*.035,(pw>.5?vOP.x:vOP.y*1.3)*.42); float wear=texture2D(uNoiseTex,fl+.13).r*.6+texture2D(uNoiseTex,fl*vec2(2.7,3.1)).r*.4, blot=texture2D(uNoiseTex,vOP.xz*.09+vOP.y*.11).r; diffuseColor.rgb*=.74+.42*wear; diffuseColor.rgb=mix(diffuseColor.rgb,vec3(dot(diffuseColor.rgb,vec3(.3,.6,.1))),clamp(blot-.4,0.,1.)*.5);
+        float ax=abs(vOP.x), root=exp(-pow((ax-1.72)/.24,2.))*pw*step(-3.5,vOP.z), foot=exp(-max(vOP.y-.42,0.)*5.)*(1.-pw)*step(1.45,ax)*step(3.2,vOP.z); diffuseColor.rgb*=1.-.42*max(root,foot); diffuseColor.rgb*=1.-.45*smoothstep(5.6,7.6,vOP.z)*smoothstep(.75,.35,wear)*step(ax,2.);`)
+      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor=clamp(pd.r*.95+(wear-.5)*.42,.14,1.);')
       .replace('#include <metalnessmap_fragment>', 'float metalnessFactor=pd.b;')
       .replace('#include <normal_fragment_maps>', /* glsl */ `
         { vec3 px=dFdx(vOP), py=dFdy(vOP); float h0=paintH(vOP,pw,pr); vec2 dh=vec2(paintH(vOP+px,pw,pr)-h0, paintH(vOP+py,pw,pr)-h0)*.05;
           vec3 sx=dFdx(-vViewPosition), sy=dFdy(-vViewPosition); vec3 r1=cross(sy,normal), r2=cross(normal,sx); float det=dot(sx,r1)*(gl_FrontFacing?1.:-1.); normal=normalize(abs(det)*normal-sign(det)*(dh.x*r1+dh.y*r2)); }`);
   };
-  m.customProgramCacheKey = () => 'paint' + !!physical;
+  m.customProgramCacheKey = () => 'paint2' + !!physical;
   return m;
 }

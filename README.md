@@ -33,7 +33,7 @@ Add `#debug` to the URL of a build to expose `window.__game` for testing.
 | Feature | File |
 | --- | --- |
 | PBR materials and jet | `src/aircraft/model.js`, `src/aircraft/paint.js` |
-| Ridged fractal terrain | `src/world/terrain.js` |
+| Ridged fractal terrain with water erosion | `src/world/terrain.js` |
 | Procedural foliage | `src/world/foliage.js` |
 | Particle simulation (GPU) | `src/fx/particles.js` |
 | Procedural city | `src/world/city.js`, building shapes in `src/world/forms.js` and `src/world/kit.js` |
@@ -43,7 +43,7 @@ Add `#debug` to the URL of a build to expose `window.__game` for testing.
 | Ocean spectrum (JONSWAP + FFT), screen-space reflections | `src/world/ocean.js` |
 | Ray-marched vapor and afterburner | `src/fx/vapor.js` |
 | Volumetric clouds | `src/world/clouds.js` |
-| God rays, bloom, anamorphic lens | `src/post/pipeline.js` |
+| God rays, cloud beams, heat haze, bloom, anamorphic lens | `src/post/pipeline.js` |
 | Flight, AI, weapons, camera | `src/game/craft.js`, `src/game/game.js` |
 | Sea dive (hide under water) | `src/game/game.js` (`dive`, `swim`), `src/core/glsl.js` (`seaView`) |
 | Combat guide, HUD | `src/game/hud.js` |
@@ -54,4 +54,4 @@ Add `#debug` to the URL of a build to expose `window.__game` for testing.
 ## Branches
 
 `main` holds releases, `develop` integrates, and each area was built on its own branch:
-`feature/world`, `feature/rendering`, `feature/aircraft`, `feature/gameplay`, `feature/sea-dive`, `feature/living-world`, `feature/deploy`, `feature/fly`, `feature/mobile`, `feature/levels`.
+`feature/world`, `feature/rendering`, `feature/aircraft`, `feature/gameplay`, `feature/sea-dive`, `feature/living-world`, `feature/deploy`, `feature/fly`, `feature/mobile`, `feature/levels`, `feature/graphics-2`.
