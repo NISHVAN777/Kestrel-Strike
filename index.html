@@ -31,7 +31,9 @@
   <h1>Kestrel <br>Strike</h1>
   <p class="lede">A raid is crossing the ridge. Hold the bay.</p>
   <nav>
-    <button class="go" data-act="mission">Fly the mission</button>
+    <button class="go" data-act="go"><span id="go-label">Start playing</span><small id="go-where"></small></button>
+    <button data-act="levels">Levels <small id="lv-count"></small></button>
+    <button data-act="mission">Story mission</button>
     <button data-act="endless">Endless waves</button>
     <button data-act="free">Free flight</button>
     <button data-act="controls">Controls</button>
@@ -66,8 +68,26 @@
   </dl>
 </section>
 
+<section id="levels" class="panel" hidden>
+  <header><button data-act="back">Back</button><h2>Levels</h2><p id="lv-total"></p></header>
+  <div class="lv-body">
+    <div class="lv-map">
+      <div class="lv-bar"><button id="lv-prev" data-act="prev" aria-label="Previous chapter">&lsaquo;</button><div><b id="lv-chapter"></b><span id="lv-range"></span></div><button id="lv-next" data-act="forward" aria-label="Next chapter">&rsaquo;</button></div>
+      <div id="lv-grid"></div>
+    </div>
+    <div class="lv-info">
+      <h3 id="lv-name"></h3>
+      <p id="lv-goal"></p>
+      <ul id="lv-stars" class="goals"></ul>
+      <p id="lv-best"></p>
+      <nav><button class="go" id="lv-play" data-act="fly"></button><button id="lv-resume" data-act="pick" hidden></button></nav>
+    </div>
+  </div>
+</section>
+
 <section id="pause" class="panel" hidden>
   <h2>Paused</h2>
+  <p class="kept">Your progress is saved.</p>
   <nav>
     <button class="go" id="resume" data-act="resume">Resume</button>
     <button data-act="restart">Restart</button>
@@ -79,9 +99,12 @@
 <section id="end" class="panel" hidden>
   <h2 id="end-title"></h2>
   <p class="lede" id="end-text"></p>
+  <ul id="end-stars" class="goals" hidden></ul>
   <dl id="end-stats"></dl>
   <nav>
-    <button class="go" data-act="restart">Fly again</button>
+    <button class="go" id="end-next" data-act="next" hidden></button>
+    <button class="go" id="end-again" data-act="restart">Fly again</button>
+    <button id="end-levels" data-act="levels" hidden>Choose a level</button>
     <button id="end-continue" data-act="continue">Continue in endless waves</button>
     <button data-act="menu">Main menu</button>
   </nav>

@@ -17,14 +17,18 @@ import { Debris } from './fx/debris.js';
 import { Clouds } from './world/clouds.js';
 import { Particles, Tracers } from './fx/particles.js';
 import { Game } from './game/game.js';
+import { STORY } from './game/story.js';
+import { level, CHAPTERS, KINDS, COUNT, SPAN } from './game/levels.js';
 import { HUD } from './game/hud.js';
 import { Input } from './game/input.js';
 import { Touch } from './game/touch.js';
 import { Audio } from './game/audio.js';
 
 const $ = (s) => document.querySelector(s), canvas = $('#view');
-const save = (() => { try { return JSON.parse(localStorage.getItem('kestrel') || '{}'); } catch { return {}; } })();
-const store = () => { try { localStorage.setItem('kestrel', JSON.stringify(save)); } catch { /* storage may be blocked */ } };
+const save = (() => { try { const s = JSON.parse(localStorage.getItem('kestrel') || '{}'); return s && typeof s === 'object' && !Array.isArray(s) ? s : {}; } catch { return {}; } })();
+/** Levels won in another tab since this one loaded are kept, never overwritten. */
+const merge = () => { const o = JSON.parse(localStorage.getItem('kestrel') || '{}')?.lv; if (o && typeof o === 'object' && save.lv) for (const n in o) { const e = save.lv[n] ||= { s: 0, b: 0 }; e.s |= o[n].s; e.b = Math.max(e.b, o[n].b || 0); } };
+const store = () => { try { merge(); } catch { /* unreadable: replaced below */ } try { localStorage.setItem('kestrel', JSON.stringify(save)); } catch { /* storage may be blocked */ } };
 const tick = (label, f) => { $('#load-bar').style.transform = `scaleX(${f})`; $('#load-text').textContent = label; return new Promise((r) => setTimeout(r, 20)); };
 
 async function boot() {
@@ -44,6 +48,7 @@ async function boot() {
   const beacons = city.beacons;
 
   const daylight = (t) => { pipe.exposure.value = t.exposure; sun.color.setRGB(...shared.uSunColor.value.toArray()); };
+  const setHour = (h) => { if (save.light === 'cycle' && Number.isFinite(h)) { sky.hour = ((h % 24) + 24) % 24; setTime('cycle'); } }; // a light the player pinned stays
   const setTime = (k) => { save.light = k; const t = sky.set(k); terrain.bakeLight(); daylight(t); scene.environment = sky.env.texture; clouds.reset = true; store(); };
   pipe.rung = Math.min(save.rung ?? pipe.rung, 6); pipe.onRung = (n) => { save.rung = n; store(); }; // start where this phone settled last time
   const setQuality = (k) => { save.quality = k; pipe.setQuality(k); foliage.set(pipe.q.foliage); store(); };
@@ -52,15 +57,43 @@ async function boot() {
   setTime(TIMES[save.light] ? save.light : 'cycle'); setQuality(QUALITY[save.quality] ? save.quality : input.touch ? 'lite' : 'medium');
 
   // ---------- menus ----------
-  let paused = false, ended = false, guideT = 0; const show = (id) => { document.querySelectorAll('.panel').forEach((p) => { p.hidden = p.id !== id; }); document.body.classList.toggle('playing', !id); input.capture = !id; };
+  let paused = false, ended = false, guideT = 0, guideWait = 0; const show = (id) => { document.querySelectorAll('.panel').forEach((p) => { p.hidden = p.id !== id; }); document.body.classList.toggle('playing', !id); input.capture = !id; };
   const immerse = () => { if (!input.touch) return; touch.release(); if (document.fullscreenElement) return; document.documentElement.requestFullscreen?.({ navigationUI: 'hide' })?.then(() => screen.orientation?.lock?.('landscape')).catch(() => {}); }; // phones: whole screen, sideways, where the browser allows it
   document.addEventListener('fullscreenchange', () => { if (input.touch && !document.fullscreenElement) pause(); });
-  const play = (mode) => { audio.start(); immerse(); audio.mute(!!save.mute); game.begin(mode); paused = ended = false; show(null); input.end(); input.seen = input.touch; input.lock(); guideT = 10; $('#guide').hidden = false; };
-  const pause = () => { if (game.mode === 'menu' || ended || paused) return; paused = true; input.unlock(); show('pause'); audio.ctx?.suspend(); $('#resume').focus(); };
+  const play = (mode, from = null) => { audio.start(); immerse(); audio.mute(!!save.mute); setHour(from?.hour ?? (mode === 'level' ? level(from.level).hour : NaN)); game.ease = mode === 'level' && save.fail?.n === from.level ? save.fail.c : 0; game.begin(mode, from); booked = false; if (mode === 'free') game.checkpoint(); paused = ended = false; show(null); input.end(); input.seen = input.touch; input.lock(); const known = mode === 'level' && from.level > 3; /* the controls list: every mode, and the first three levels */ guideT = known ? 0 : 10; guideWait = !known && mode === 'level' && input.touch ? 3.5 : 0; if (guideWait) game.titleT = guideWait; /* small screens: the goal first, then the controls */ $('#guide').classList.remove('out'); $('#guide').hidden = known || guideWait > 0; };
+  const pause = () => { if (game.mode === 'menu' || ended || paused) return; if (game.mode === 'free') game.checkpoint(); paused = true; input.unlock(); show('pause'); audio.ctx?.suspend(); $('#resume').focus(); };
   const resume = () => { paused = false; show(null); audio.ctx?.resume(); immerse(); input.end(); input.seen = input.touch; input.lock(); };
-  const menu = () => { input.unlock(); paused = ended = false; guideT = 0; $('#guide').hidden = true; game.toMenu(); audio.ctx?.resume(); show('menu'); };
+  const menu = () => { input.unlock(); paused = ended = false; guideT = 0; $('#guide').hidden = true; game.toMenu(); audio.ctx?.resume(); front(); show('menu'); };
+
+  // ---------- progress: kept in this browser ----------
+  const lv = save.lv = save.lv && typeof save.lv === 'object' ? save.lv : {}; let booked = false; // lv[n] = { s: stars won, one bit each; b: best score }
+  const cleared = () => { let n = 0; while (n < COUNT && lv[n + 1]) n++; return n; }, open = () => Math.min(COUNT, cleared() + 1), count = (s) => (s & 1) + (s >> 1 & 1) + (s >> 2 & 1), total = () => Object.values(lv).reduce((a, e) => a + count(e.s), 0);
+  const lastGame = () => { const l = save.last; if (!l) return null; if (l.mode === 'level') return l.level >= 1 && l.level <= open() ? l : null; return ['mission', 'endless', 'free'].includes(l.mode) ? l : null; };
+  game.onSave = (s) => { s.hour = sky.hour; save.last = s; store(); };
+  /** Write the result down at once, so closing the page on the results screen loses nothing. */
+  const book = (r) => {
+    booked = true; const g = game.level; if (g) { if (r.win) delete save.fail; else save.fail = { n: g.n, c: save.fail?.n === g.n ? save.fail.c + 1 : 1 }; if (r.win) { const e = lv[g.n] || { s: 0, b: 0 }; r.fresh = game.score > e.b; e.s |= game.stars.reduce((a, on, i) => a | (on ? 1 << i : 0), 0); e.b = Math.max(e.b, game.score); lv[g.n] = e; } save.last = { mode: 'level', level: r.win ? Math.min(COUNT, g.n + 1) : g.n }; }
+    else { save.best = Math.max(save.best || 0, game.score); if (r.win || game.mode === 'endless') delete save.last; } // a lost mission can be picked up from its last stage
+    store();
+  };
+  const front = () => {
+    const l = lastGame(), n = l?.level || 1, where = !l ? 'Level 1: ' + level(1).name : l.mode === 'level' ? `Level ${n}: ${level(n).name}` + (l.wave ? `, wave ${l.wave + 1}` : l.gate ? `, ring ${l.gate + 1}` : '') : l.mode === 'mission' ? `Story: ${STORY[l.node]?.title || 'First contact'}` : l.mode === 'endless' ? `Endless, wave ${l.wave || 1}` : 'Free flight';
+    $('#go-label').textContent = l ? 'Continue' : 'Start playing'; $('#go-where').textContent = where; $('#lv-count').textContent = cleared() ? `${cleared()} of ${COUNT}` : '';
+  };
+  const starRow = (s, big) => `<span class="stars${big ? ' big' : ''}">${[0, 1, 2].map((i) => `<i${s >> i & 1 ? ' class="on"' : ''}></i>`).join('')}</span>`;
+  let page = 0, picked = 1;
+  const drawLevels = () => {
+    const C = CHAPTERS[page], top = open(); $('#lv-total').textContent = `${cleared()} of ${COUNT} levels, ${total()} of ${COUNT * 3} stars`; $('#lv-chapter').textContent = `${page + 1}. ${C.name}`; $('#lv-range').textContent = `Levels ${page * SPAN + 1} to ${page * SPAN + SPAN}`; $('#lv-prev').disabled = page === 0; $('#lv-next').disabled = page === CHAPTERS.length - 1;
+    $('#lv-grid').innerHTML = Array.from({ length: SPAN }, (_, i) => { const n = page * SPAN + i + 1, L = level(n), shut = n > top, s = lv[n]?.s || 0; return `<button type="button" data-level="${n}" ${shut ? 'disabled' : ''} class="${n === picked ? 'sel' : ''}${L.kind === 'A' ? ' ace' : ''}" aria-pressed="${n === picked}" aria-label="Level ${n}, ${L.name}, ${shut ? 'locked' : count(s) + ' of 3 stars'}"><b>${n}</b><small>${shut ? 'Locked' : KINDS[L.kind]}</small>${starRow(s)}</button>`; }).join('');
+    const L = level(picked), e = lv[picked], l = lastGame(), half = l?.mode === 'level' && l.level === picked && (l.wave || l.gate || l.clock > 0);
+    $('#lv-name').textContent = `${picked}. ${L.name}`; $('#lv-goal').textContent = L.goal + '.'; $('#lv-stars').innerHTML = L.stars.map((t, i) => `<li class="${(e?.s || 0) >> i & 1 ? 'on' : ''}"><i></i>${t}</li>`).join(''); $('#lv-best').textContent = e ? `Best score ${e.b}` : 'Not cleared yet'; $('#lv-play').textContent = `Fly level ${picked}`; $('#lv-resume').hidden = !half; if (half) $('#lv-resume').textContent = l.wave ? `Resume at wave ${l.wave + 1}` : l.gate ? `Resume at ring ${l.gate + 1}` : 'Resume';
+  };
+  const levels = () => { if (game.mode !== 'menu') menu(); const l = lastGame(); picked = l?.mode === 'level' ? l.level : open(); page = (picked - 1) / SPAN | 0; drawLevels(); show('levels'); };
+  const turn = (d) => { page = Math.min(CHAPTERS.length - 1, Math.max(0, page + d)); const a = page * SPAN + 1; if (a <= open()) picked = Math.min(open(), a + SPAN - 1); drawLevels(); };
+  $('#lv-grid').addEventListener('click', (e) => { const b = e.target.closest('[data-level]'); if (!b) return; picked = +b.dataset.level; drawLevels(); $(`[data-level="${picked}"]`).focus({ preventScroll: true }); });
+  addEventListener('keydown', (e) => { if (e.code === 'Escape' && !$('#levels').hidden) show('menu'); }); addEventListener('pagehide', () => { if (game.mode === 'free') game.checkpoint(); });
   input.onUnlock = pause; document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });
-  const act = { mission: () => play('mission'), endless: () => play('endless'), free: () => play('free'), resume, menu, restart: () => play(game.mode), controls: () => { const c = $('#controls'); c.hidden = !c.hidden; if (!c.hidden) c.scrollIntoView({ block: 'nearest' }); }, continue: () => play('endless') };
+  const act = { mission: () => play('mission'), endless: () => play('endless'), free: () => play('free'), resume, menu, restart: () => play(game.mode, game.level ? { level: game.level.n } : null), levels, back: () => { front(); show('menu'); }, go: () => { const l = lastGame() || { mode: 'level', level: 1 }; play(l.mode, l); }, fly: () => play('level', { level: picked }), pick: () => play('level', lastGame()), next: () => play('level', { level: game.level.n + 1 }), prev: () => turn(-1), forward: () => turn(1), controls: () => { const c = $('#controls'); c.hidden = !c.hidden; if (!c.hidden) c.scrollIntoView({ block: 'nearest' }); }, continue: () => play('endless') };
   document.addEventListener('click', (e) => { const b = e.target.closest('[data-act]'); if (b) { act[b.dataset.act]?.(); return; } const c = e.target.closest('[data-choice]'); if (c) game.choose(+c.dataset.choice); });
   const choices = (el, map, get, set) => { el.innerHTML = Object.entries(map).map(([k, o]) => `<button type="button" data-k="${k}">${o.name}</button>`).join(''); const mark = () => el.querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', b.dataset.k === get())); el.onclick = (e) => { const b = e.target.closest('button'); if (b) { set(b.dataset.k); mark(); } }; mark(); };
   document.querySelectorAll('.opt-time').forEach((el) => choices(el, TIMES, () => save.light, setTime)); document.querySelectorAll('.opt-quality').forEach((el) => choices(el, QUALITY, () => save.quality, setQuality));
@@ -74,14 +107,15 @@ async function boot() {
     if (input.touch) { const s = [game.msl, game.flares, game.sub ? 1 : 0, game.lockT >= 1 && game.msl > 0 ? 1 : 0].join(); if (s !== storesKey) { storesKey = s; $('#n-msl').textContent = game.msl; $('#n-flare').textContent = game.flares; const c = $('#touch').classList; c.toggle('under', !!game.sub); c.toggle('locked', game.lockT >= 1 && game.msl > 0); $('#touch .boost').textContent = game.sub ? 'Leap' : 'Boost'; } }
     const m = game.mode === 'menu' ? null : game.radio[0], k = m ? m.who + m.text : ''; if (k !== radioKey) { radioKey = k; $('#radio').hidden = !m; if (m) { $('#radio-who').textContent = m.who; $('#radio-text').textContent = m.text; $('#radio').dataset.who = m.who; } }
     const c = game.mode === 'menu' ? null : game.choice; if (c !== choiceKey) { choiceKey = c; $('#choice').hidden = !c; if (c) $('#choice').innerHTML = c.options.map((o, i) => `<button type="button" data-choice="${i}"><kbd>${i + 1}</kbd>${o[0]}</button>`).join(''); }
-    if (game.result && game.endT <= 0 && !ended) { ended = true; input.unlock(); const r = game.result; save.best = Math.max(save.best || 0, game.score); store(); $('#end-title').textContent = r.title; $('#end-text').textContent = r.text; $('#end-stats').innerHTML = [...r.stats, ['Best score', save.best]].map(([a, b]) => `<div><dt>${a}</dt><dd>${b}</dd></div>`).join(''); $('#end-continue').hidden = !r.win; show('end'); }
+    if (game.result && !booked && game.mode !== 'menu') book(game.result);
+    if (game.result && game.endT <= 0 && !ended) { ended = true; input.unlock(); const r = game.result, L = game.level; $('#end-title').textContent = r.title; $('#end-text').textContent = r.text; $('#end-stats').innerHTML = [...r.stats, ['Best score', L ? lv[L.n]?.b || 0 : save.best]].map(([a, b]) => `<div><dt>${a}</dt><dd>${b}</dd></div>`).join(''); $('#end-continue').hidden = !r.win || !!L; $('#end-stars').hidden = !L || !r.win; if (L && r.win) $('#end-stars').innerHTML = L.stars.map((t, i) => `<li class="${game.stars[i] ? 'on' : ''}"><i></i>${t}</li>`).join(''); const nx = L && r.win && L.n < COUNT; $('#end-next').hidden = !nx; if (nx) $('#end-next').textContent = `Next: level ${L.n + 1}, ${level(L.n + 1).name}`; $('#end-again').textContent = r.win ? 'Fly again' : 'Try again'; $('#end-again').classList.toggle('go', !nx); $('#end-levels').hidden = !L; show('end'); $(nx ? '#end-next' : '#end-again').focus({ preventScroll: true }); }
   };
 
   // ---------- frame ----------
   let last = performance.now(), fps = 60, beaconT = 0; const step = (dt, draw = true) => {
     if (!paused) {
       if (game.mode !== 'menu') { if (input.hit('Escape', 'KeyP')) pause(); if (input.hit('KeyM')) { save.mute = !save.mute; audio.mute(save.mute); store(); } if (input.hit('KeyH')) hud.on = !hud.on; }
-      const sdt = dt * (ended ? 0.35 : 1); shared.uTime.value += sdt; if (draw) { const t = sky.tick(sdt); if (t) { daylight(t); terrain.bakeStrip(device.lite ? 8 : 32); } } game.update(sdt, input); if (guideT > 0) { guideT -= dt; $('#guide-bar').style.transform = `scaleX(${Math.max(0, guideT / 10)})`; $('#guide').classList.toggle('out', guideT < 0.5); if (guideT <= 0) $('#guide').hidden = true; } const p = game.player.p; sun.target.position.copy(p); sun.position.copy(p).addScaledVector(shared.uSunDir.value, 40);
+      const sdt = dt * (ended ? 0.35 : 1); shared.uTime.value += sdt; if (draw) { const t = sky.tick(sdt); if (t) { daylight(t); terrain.bakeStrip(device.lite ? 8 : 32); } } game.update(sdt, input); if (guideWait > 0) { if ((guideWait -= dt) <= 0) $('#guide').hidden = false; } else if (guideT > 0) { guideT -= dt; $('#guide-bar').style.transform = `scaleX(${Math.max(0, guideT / 10)})`; $('#guide').classList.toggle('out', guideT < 0.5); if (guideT <= 0) $('#guide').hidden = true; } const p = game.player.p; sun.target.position.copy(p); sun.position.copy(p).addScaledVector(shared.uSunDir.value, 40);
       if ((beaconT -= sdt) < 0) { beaconT = 1.5; for (const b of beacons) if (!b[3]?.open && camera.position.distanceToSquared(p.set ? new THREE.Vector3(b[0], b[1], b[2]) : p) < 3.6e7) particles.emit(7, b[0], b[1], b[2], 0, 0, 0, 0.8, 9, 5); }
       input.end();
     } else if (input.hit('KeyP')) { input.end(); resume(); } else input.end();
@@ -94,7 +128,7 @@ async function boot() {
     pipe.render({ scene, water: ocean.scene, fx, camera, clouds, ocean }); if (!device.lite || (pipe.frame & 1)) hud.draw(game, camera); overlay();
   };
   const loop = (now) => { requestAnimationFrame(loop); const raw = (now - last) / 1000; if (device.lite && raw < 0.0105) return; /* 120 Hz phones: 60 is plenty, and they stay cool */ last = now; const dt = Math.min(raw, 0.05); if (raw < 0.5) { fps += (1 / Math.max(raw, 0.001) - fps) * 0.05; pipe.adapt(raw); } if (!window.__hold) step(dt); };
-  await tick('Compiling shaders', 0.9); step(0.016); step(0.016); await tick('Ready', 1);
+  front(); await tick('Compiling shaders', 0.9); step(0.016); step(0.016); await tick('Ready', 1);
   if (import.meta.env.DEV || location.hash === '#debug') window.__game = { game, pipe, camera, shared, step, input, touch, terrain, clouds, ocean, sky, life, debris, setTime, setQuality, play, show, fps: () => fps, THREE };
   $('#loading').classList.add('done'); setTimeout(() => $('#loading').remove(), 900); show('menu'); last = performance.now(); requestAnimationFrame(loop);
 }

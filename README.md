@@ -8,6 +8,12 @@ A browser fighter-jet game. Everything (terrain, city, jets, textures, sound) is
 
 To play offline, run `npm install` and `npm run build`, then open `dist/index.html`. It is one self-contained file and needs no server or internet connection.
 
+## Levels and saving
+
+There are 100 levels in ten chapters, with eight kinds of goal and three stars each. Clearing a level opens the next one. The game also has a branching story mission, endless waves and free flight.
+
+Progress is kept in the browser (`localStorage`, key `kestrel`): cleared levels, stars, best scores, settings, and a checkpoint at every wave, ring or story stage that the **Continue** button returns to. It stays on that device and browser; clearing site data removes it.
+
 ## Develop
 
     npm install
@@ -43,8 +49,9 @@ Add `#debug` to the URL of a build to expose `window.__game` for testing.
 | Combat guide, HUD | `src/game/hud.js` |
 | Touch controls | `src/game/touch.js` |
 | Branching mission | `src/game/story.js` |
+| The 100 levels, their goals and difficulty | `src/game/levels.js` |
 
 ## Branches
 
 `main` holds releases, `develop` integrates, and each area was built on its own branch:
-`feature/world`, `feature/rendering`, `feature/aircraft`, `feature/gameplay`, `feature/sea-dive`, `feature/living-world`, `feature/deploy`, `feature/fly`, `feature/mobile`.
+`feature/world`, `feature/rendering`, `feature/aircraft`, `feature/gameplay`, `feature/sea-dive`, `feature/living-world`, `feature/deploy`, `feature/fly`, `feature/mobile`, `feature/levels`.
