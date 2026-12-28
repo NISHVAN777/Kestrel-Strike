@@ -9,6 +9,8 @@ export const SCHEMES = {
   kestrel: { base: '#8d979e', dark: '#4c5860', mid: '#6f7b83', accent: '#e8501f', ink: '#1d2327', num: '207', unit: 'KESTREL', rough: 120, seed: 11 },
   bandit: { base: '#34363a', dark: '#17181b', mid: '#25262a', accent: '#b3121d', ink: '#b9b2a6', num: '66', unit: 'VANTA', rough: 95, seed: 23 },
   ace: { base: '#d9d4c7', dark: '#7c1016', mid: '#b8b1a2', accent: '#e0a526', ink: '#221a18', num: '01', unit: 'SERAPH', rough: 80, seed: 31 },
+  dart: { base: '#b49a6a', dark: '#5d4628', mid: '#927a4e', accent: '#2f8fa8', ink: '#2a2218', num: '31', unit: 'VANTA', rough: 90, seed: 61 },
+  hammer: { base: '#4d5a45', dark: '#28301f', mid: '#3c4735', accent: '#d8b23a', ink: '#c3c7b4', num: '88', unit: 'VANTA', rough: 125, seed: 73 },
   bomber: { base: '#3d434a', dark: '#2a2f35', mid: '#343a41', accent: '#b3121d', ink: '#8f979c', num: '12', unit: 'VANTA', rough: 130, seed: 47 },
 };
 
