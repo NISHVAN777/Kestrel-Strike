@@ -147,7 +147,7 @@ export class Terrain {
   buildHeight() {
     const full = target(RES, RES, { type: THREE.FloatType, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter });
     const m = passMaterial(HEIGHT + /* glsl */ `in vec2 vUv; out vec4 o; void main(){ o=vec4(terrain((vUv-.5)*WORLD),0,0,1); }`);
-    const raw = target(RES, RES, { type: THREE.FloatType, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter }), er = passMaterial(ERODE, { tH: { value: raw.texture } });
+    const raw = target(RES, RES, { type: THREE.FloatType, format: THREE.RedFormat, /* one channel: 16 MB instead of 64, phones are short of memory while loading */ minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter }), er = passMaterial(ERODE, { tH: { value: raw.texture } });
     pass(this.renderer, m, raw); pass(this.renderer, er, full); m.dispose(); er.dispose(); raw.dispose();
     // CPU copy for collision, AI and foliage-free queries; read in strips to avoid a big stall allocation.
     this.h = new Float32Array(RES * RES); const strip = new Float32Array(RES * 256 * 4);
