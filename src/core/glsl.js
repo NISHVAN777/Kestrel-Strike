@@ -59,7 +59,8 @@ float heightAt(vec2 xz){ vec2 h=textureLod(uHeightMap, xz/WORLD+.5, 0.).rg; retu
 float forestMask(vec2 xz, float h, float ny){
   float n = textureLod(uNoiseTex, xz/2600., 0.).r + .35*textureLod(uNoiseTex, xz/420., 0.).r;
   float m = smoothstep(.36,.62,n) * smoothstep(9.,24.,h) * smoothstep(1250.,900.,h+n*150.) * smoothstep(.66,.80,ny);
-  return m * smoothstep(1950.,2150., length(xz-CITY_C)) * smoothstep(420.,520.,length(xz-vec2(3850.,-500.)));
+  m = max(m, smoothstep(.40,.56,n)*smoothstep(11.5,14.,h)*smoothstep(2500.,2250.,length(xz-CITY_C))); // waterfront parks
+  return m * smoothstep(1895.,1935., length(xz-CITY_C)) * smoothstep(420.,520.,length(xz-vec2(3850.,-500.)));
 }
 // March the city height map toward the sun: towers shade streets and each other.
 float cityShadow(vec3 p){

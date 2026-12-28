@@ -5,8 +5,8 @@ import { shared, device, setLite, passMaterial, pass, target, clamp } from '../c
 const RUNGS = [[1.6, 0], [1.4, 0], [1.2, 0], [1.05, 0], [0.92, 0], [0.92, 1], [0.78, 1], [0.65, 1], [0.55, 1], [0.55, 2], [0.55, 3]], EASY = 6;
 export const QUALITY = {
   lite: { name: 'Phone', lite: true, scale: 1, cloudDiv: 4, steps: 20, ssr: 0, foliage: 0.5, dpr: 1 }, // phones
-  low: { name: 'Low', scale: 0.6, cloudDiv: 4, steps: 24, ssr: 0, foliage: 1, dpr: 1 },
-  medium: { name: 'Medium', scale: 0.85, cloudDiv: 4, steps: 38, ssr: 18, foliage: 1, dpr: 1 },
+  low: { name: 'Low', scale: 0.6, cloudDiv: 4, steps: 26, ssr: 0, foliage: 1, dpr: 1 },
+  medium: { name: 'Medium', scale: 0.85, cloudDiv: 3, steps: 32, ssr: 20, foliage: 1, dpr: 1 },
   high: { name: 'High', scale: 1, cloudDiv: 3, steps: 48, ssr: 26, foliage: 2, dpr: 1, msaa: 2 },
   ultra: { name: 'Ultra', scale: 1, cloudDiv: 2, steps: 72, ssr: 38, foliage: 2, dpr: 1.5, msaa: 4 },
 };
@@ -19,7 +19,7 @@ export class Pipeline {
     R.autoClear = false; R.toneMapping = THREE.NoToneMapping; R.outputColorSpace = THREE.LinearSRGBColorSpace; R.info.autoReset = false;
     R.shadowMap.enabled = true; R.shadowMap.type = THREE.PCFShadowMap;
     this.dyn = 1; this.auto = true; this.frame = 0; this.ms = 16; this.cool = 0;
-    this.exposure = { value: 1 }; this.fxParams = { hurt: { value: 0 }, bars: { value: 0 }, boost: { value: 0 }, wet: { value: 0 }, drip: { value: 0 }, fade: { value: 1 } };
+    this.exposure = { value: 1 }; this.fxParams = { hurt: { value: 0 }, bars: { value: 0 }, boost: { value: 0 }, wet: { value: 0 }, drip: { value: 0 }, fade: { value: 1 }, haze: { value: new THREE.Vector4() }, hazeK: { value: new THREE.Vector2(0.1, 0) } };
     this.materials(); this.setQuality('medium');
   }
 
@@ -28,7 +28,12 @@ export class Pipeline {
     this.resolve = passMaterial(/* glsl */ `in vec2 vUv; out vec4 o; uniform sampler2D uSceneTex;
       void main(){ float d=textureLod(uDepthTex,vUv,0.).r; vec3 r=worldRay(vUv);
         if(uUnder>.5){ vec3 c=vec3(0), p=worldPos(vUv,d); float D=400.; if(d<1.){ D=length(p-uCam); vec3 L=sunInSea(); c=textureLod(uSceneTex,vUv,0.).rgb*(.75+1.5*ripple((p.xz-L.xz/L.y*p.y)/21.)*exp(p.y*.03)); } o=vec4(seaView(c,r,D,gl_FragCoord.xy),1.); return; }
-        if(d>=1.){ vec3 c=mix(fogColor(r),skyColor(r,0.),smoothstep(-.005,.09,r.y)); float mu=dot(r,uSunDir); if(uMoon.w>0.){ float R=.0125; vec3 a=normalize(cross(uMoon.xyz,vec3(0,1,0))), b=cross(a,uMoon.xyz); vec2 q=vec2(dot(r,a),dot(r,b))/R; float m=dot(q,q); c+=vec3(.55,.68,.9)*uMoon.w*(.045*pow(max(mu,0.),1400.)+.012*pow(max(mu,0.),60.));
+        if(d>=1.){ vec3 c=mix(fogColor(r),skyColor(r,0.),smoothstep(-.005,.09,r.y)); float mu=dot(r,uSunDir);
+#ifdef LITE
+          if(uRich>.5)
+#endif
+          if(r.y>.015&&uCam.y<8600.){ vec2 q=(uCam.xz+r.xz/r.y*(8800.-uCam.y))/61000.+uTime*.00003; float w=texture(uNoiseTex,q*.55).r, s=texture(uNoiseTex,vec2(q.x*1.1+w*.35,q.y*3.4+w*.8)).r*.62+texture(uNoiseTex,vec2(q.x*3.7+w,q.y*10.+w*1.7)).r*.38; float ci=smoothstep(.44,.80,s)*smoothstep(.34,.60,w)*smoothstep(.015,.16,r.y); c=mix(c,uAmbSky*1.25+uSunColor*(.085+.22*pow(max(mu,0.),5.)),ci*.62); } // ice clouds far above the weather
+          if(uMoon.w>0.){ float R=.0125; vec3 a=normalize(cross(uMoon.xyz,vec3(0,1,0))), b=cross(a,uMoon.xyz); vec2 q=vec2(dot(r,a),dot(r,b))/R; float m=dot(q,q); c+=vec3(.55,.68,.9)*uMoon.w*(.045*pow(max(mu,0.),1400.)+.012*pow(max(mu,0.),60.));
             if(m<1.&&mu>0.){ vec3 n=vec3(q,sqrt(1.-m)); float mare=texture(uNoiseTex,q*.21+.3).r, cr=texture(uNoiseTex,q*.9+.1).g; float l=smoothstep(-.05,.5,dot(n,normalize(vec3(.62,.25,.75)))); c=mix(c,vec3(1.,.96,.88)*(.35+.95*smoothstep(.34,.62,mare))*(.75+.35*cr)*l*1.15+c*.4,smoothstep(1.,.93,m)*uMoon.w*smoothstep(-.01,.03,r.y)); } }
           else { c+=uSunColor*smoothstep(.99994,.99997,mu)*60.; c+=uSunColor*.05*pow(max(mu,0.),900.); }
           if(uNight>.5&&r.y>0.){ vec3 q=r*260.; vec3 h=hash33(floor(q)); float s=smoothstep(.26,.0,length(fract(q)-.5-(h-.5)*.5))*step(.988,h.x)*(.35+3.2*pow(h.z,7.)); float bd=dot(r,normalize(vec3(.5,.35,-.79))), mw=exp(-bd*bd*26.)*smoothstep(.36,.75,texture(uNoiseTex,r.xz/(r.y+.6)*.6).r); c+=vec3(.55,.62,.85)*mw*.028*uMoon.w*smoothstep(.02,.4,r.y); c+=s*mix(vec3(1.,.78,.6),vec3(.7,.85,1.),h.z)*(.35+.3*uMoon.w)*smoothstep(.5,1.,uNight)*smoothstep(0.,.25,r.y)*(.6+.4*sin(uTime*3.+h.y*40.)); }
@@ -39,15 +44,26 @@ export class Pipeline {
         float g=pow(mu,20.)*.16+pow(mu,300.)*1.1; o=vec4(sky*T*T*g,0,0,1); }`, { uSun: { value: new THREE.Vector2() }, uAsp: { value: 1 }, uCloudTex: shared.uCloudTex });
     this.radial = passMaterial(/* glsl */ `in vec2 vUv; out vec4 o; uniform sampler2D t; uniform vec2 uSun; uniform float uLen;
       void main(){ vec2 d=(uSun-vUv)*uLen/9.; float s=0.,w=0.; float j=ign(gl_FragCoord.xy); for(int i=0;i<9;i++){ float k=1.-float(i)*.055; s+=textureLod(t,vUv+d*(float(i)+j),0.).r*k; w+=k; } o=vec4(s/w); }`, { t: { value: null }, uSun: { value: new THREE.Vector2() }, uLen: { value: 1 } });
+    // Beams through gaps in the clouds: the view ray is marched through the cloud shadows. Signed, so shaded air darkens too.
+    this.shaft = passMaterial(/* glsl */ `in vec2 vUv; out vec4 o;
+#ifdef LITE
+const int N=8;
+#else
+const int N=16;
+#endif
+      void main(){ float d=textureLod(uDepthTex,vUv,0.).r; vec3 r=worldRay(vUv); float D=d<1.?length(worldPos(vUv,d)-uCam):22000.; if(r.y<0.) D=min(D,-uCam.y/r.y); if(r.y>0.) D=min(D,max(CLOUD_T-uCam.y,0.)/r.y); D=min(D,22000.);
+        float s=0., j=ign(gl_FragCoord.xy); for(int i=0;i<N;i++){ float a=(float(i)+j)/float(N), t=D*a*a; vec3 p=uCam+r*t; s+=(cloudShadow(p)-.66)*exp(-max(p.y,0.)/1500.-t/12000.)*a; }
+        float mu=dot(r,uSunDir); o=vec4(s*2.*D/float(N)/7000.*(.05+.10*pow(.5+.5*mu,3.)+.55*pow(max(mu,0.),14.))); }`);
+    this.smoothen = passMaterial(/* glsl */ `in vec2 vUv; out vec4 o; uniform sampler2D t; uniform vec2 uPx; void main(){ float s=0.; for(int i=0;i<9;i++) s+=textureLod(t,vUv+(vec2(i%3,i/3)*2.-2.+.5)*uPx,0.).r; o=vec4(s/9.); }`, { t: { value: null }, uPx: { value: new THREE.Vector2() } });
     this.down = passMaterial(/* glsl */ `in vec2 vUv; out vec4 o; uniform sampler2D t; uniform vec2 uPx; uniform float uFirst;
       vec3 s(vec2 q){ vec3 c=textureLod(t,vUv+q*uPx,0.).rgb; return uFirst>.5?min(c,vec3(90.))/(1.+dot(c,vec3(.3))*.02):c; }
       void main(){ vec3 c=s(vec2(0))*.25+(s(vec2(-1,-1))+s(vec2(1,-1))+s(vec2(-1,1))+s(vec2(1,1)))*.125+(s(vec2(-2,0))+s(vec2(2,0))+s(vec2(0,-2))+s(vec2(0,2)))*.0625; o=vec4(c,1.); }`, { t: { value: null }, uPx: { value: new THREE.Vector2() }, uFirst: { value: 0 } });
     this.up = passMaterial(/* glsl */ `in vec2 vUv; out vec4 o; uniform sampler2D t; uniform vec2 uPx; uniform float uK;
       void main(){ vec3 c=vec3(0); for(int i=0;i<9;i++){ vec2 q=vec2(i%3-1,i/3-1); c+=textureLod(t,vUv+q*uPx,0.).rgb*(2.-abs(q.x))*(2.-abs(q.y)); } o=vec4(c/16.*uK,1.); }`, { t: { value: null }, uPx: { value: new THREE.Vector2() }, uK: { value: 0.8 } }, add);
     // Anamorphic streak: bright-pass squeezed horizontally, then blurred only along x at growing radius.
-    this.bright = passMaterial(/* glsl */ `in vec2 vUv; out vec4 o; uniform sampler2D t; uniform float uExp; void main(){ vec3 c=textureLod(t,vUv,0.).rgb*uExp; float l=max(c.r,max(c.g,c.b)); o=vec4(min(c*smoothstep(9.,20.,l),vec3(26.)),1.); }`, { t: { value: null }, uExp: this.exposure });
+    this.bright = passMaterial(/* glsl */ `in vec2 vUv; out vec4 o; uniform sampler2D t,tWide; uniform float uExp; void main(){ vec3 c=max(textureLod(t,vUv,0.).rgb-textureLod(tWide,vUv,0.).rgb*1.5,0.)*uExp; float l=max(c.r,max(c.g,c.b)); o=vec4(min(c*smoothstep(4.,14.,l),vec3(26.)),1.); }`, { t: { value: null }, tWide: { value: null }, /* only points of light streak, not whole bright areas */ uExp: this.exposure });
     this.streak = passMaterial(/* glsl */ `in vec2 vUv; out vec4 o; uniform sampler2D t; uniform float uStep; void main(){ vec3 c=vec3(0); float w=0.; for(int i=-4;i<=4;i++){ float k=exp(-float(i*i)*.11); c+=textureLod(t,vUv+vec2(float(i)*uStep,0.),0.).rgb*k; w+=k; } o=vec4(c/w*1.6,1.); }`, { t: { value: null }, uStep: { value: 0 } });
-    this.final = passMaterial(/* glsl */ `in vec2 vUv; out vec4 o; uniform sampler2D tScene,tBloom,tStreak,tRays; uniform float uExp,uHurt,uBars,uBoost,uFade,uAsp,uRay,uIris,uWet,uDrip; uniform vec2 uPx,uSun;
+    this.final = passMaterial(/* glsl */ `in vec2 vUv; out vec4 o; uniform sampler2D tScene,tBloom,tStreak,tRays; uniform float uExp,uHurt,uBars,uBoost,uFade,uAsp,uRay,uIris,uWet,uDrip; uniform vec2 uPx,uSun,uHazeK; uniform vec4 uHaze; uniform sampler2D tShaft;
 #ifdef LITE
 #define SHARP .7
 #define GRAIN .009
@@ -65,6 +81,7 @@ export class Pipeline {
         vec2 c=vUv-.5; float r2=dot(c*vec2(1.,.55),c*vec2(1.,.55)); vec2 u=.5+c*(1.-.035*(.25-r2)+.0*uBoost); // slight horizontal barrel, like a scope lens
         u+=uWet*.0032*vec2(sin(vUv.y*21.+uTime*2.6),cos(vUv.x*16.+uTime*2.1)); // refraction wobble under water
         if(uDrip>.01){ vec2 g=vec2(vUv.x*2.6,vUv.y*.4+uTime*.3); float n=texture(uNoiseTex,g).r, m=texture(uNoiseTex,g*1.7+.31).r; u+=smoothstep(.46,.75,n)*vec2(m-.5,-.25)*.10*uDrip; } // sea water running off the lens
+        if(uHazeK.y>.01){ vec2 A=vec2(uAsp,1.), p=(vUv-uHaze.xy)*A, b=(uHaze.zw-uHaze.xy)*A; float k=clamp(dot(p,b)/max(dot(b,b),1e-6),0.,1.), e=length(p-b*k)/(uHazeK.x*(1.+k*1.5)); if(e<1.){ vec2 n=texture(uNoiseTex,vUv*A*2.3/max(uHazeK.x*9.,.25)-vec2(0.,uTime*1.4)).ba-.5; u+=n*uHazeK.x*.22*uHazeK.y*(1.-e)*(1.-e)*(1.-.6*k); } } // hot exhaust bends the view
         vec2 ca=c*r2*vec2(.008,.002)*(1.+uBoost*1.2); vec3 col=fxaa(u);
 #ifndef LITE
         col.r=mix(col.r,S(u+ca).r,step(.02,r2)); col.b=mix(col.b,S(u-ca).b,step(.02,r2));
@@ -72,8 +89,19 @@ export class Pipeline {
         if(uBoost>.01){ vec3 b=vec3(0); for(int i=1;i<=5;i++) b+=S(u-c*r2*float(i)*.028*uBoost); col=mix(col,b/5.,smoothstep(.08,.32,r2)*.55); }
         vec3 bl=textureLod(tBloom,u,0.).rgb; col=mix(col,bl*.30,.08);
         vec3 ray=textureLod(tRays,u,0.).r*uSunColor*uRay; col+=ray;
-        vec3 st=textureLod(tStreak,u,0.).rgb/uExp; float sl=dot(st,vec3(.3,.5,.2)); col+=mix(st,sl*vec3(.35,.62,1.35),.8)*.34;
-        // oval ghosts, mirrored through the centre
+#ifdef LITE
+        if(uRich>.5)
+#endif
+        { float zf=linDepth(textureLod(uDepthTex,u,0.).r); col=max(col+textureLod(tShaft,u,0.).r*uSunColor*(1.-exp(-zf/2600.)),col*.35); }
+        vec3 st=textureLod(tStreak,u,0.).rgb/uExp; float sl=dot(st,vec3(.3,.5,.2)); col+=mix(st,sl*vec3(.35,.62,1.35),.8)*.30;
+        // the sun's own flare: a thin blue line, a soft halo and oval ghosts mirrored through the centre, all hidden when the sun is
+        float seen=smoothstep(.04,.42,textureLod(tRays,uSun,0.).r)*uRay*2.; if(seen>.01){ vec2 e=(vUv-uSun)*vec2(uAsp,1.); vec3 fl=vec3(.28,.52,1.25)*(exp(-abs(e.y)*330.)*exp(-abs(e.x)*1.7)*.75+exp(-abs(e.y)*70.)*exp(-abs(e.x)*3.2)*.16); fl+=vec3(1.,.72,.42)*exp(-dot(e,e)*26.)*.22;
+#ifndef LITE
+          for(int i=0;i<6;i++){ float k=float[6](-.35,.32,.62,1.05,1.35,1.8)[i], rr=float[6](.030,.050,.022,.085,.040,.13)[i]; vec2 q=(vUv-(.5-(uSun-.5)*k))*vec2(uAsp*1.9,1.); float l=length(q)/rr; fl+=vec3[6](vec3(.9,.5,.2),vec3(.2,.7,.5),vec3(1.,.4,.2),vec3(.25,.4,1.),vec3(.7,.3,.9),vec3(.2,.5,.8))[i]*smoothstep(1.,.82,l)*(.25+.75*smoothstep(.35,1.,l))*.055; }
+          fl+=vec3(.9,.85,.75)*smoothstep(.52,.80,texture(uNoiseTex,vUv*vec2(1.7,1.)).r*.6+texture(uNoiseTex,vUv*vec2(6.,3.4)).r*.4)*.075*exp(-dot(e,e)*2.2); // dust on the front element
+#endif
+          col+=fl*seen*uSunColor/max(uSunColor.r,.01)/uExp*smoothstep(0.,.6,uSunColor.r); }
+        // ghosts of other bright points
 #ifndef LITE
         vec3 gh=vec3(0); vec2 m=.5-c; for(int i=0;i<4;i++){ float k=float[4](.45,.8,-.35,1.35)[i]; vec2 q=.5-c*k; vec3 g=textureLod(tStreak,q,0.).rgb/uExp; gh+=g*vec3[4](vec3(.2,.5,1.),vec3(.9,.35,.2),vec3(.2,.8,.6),vec3(.5,.3,1.))[i]*smoothstep(.55,.1,length(q-.5)); } col+=gh*.018;
 #endif
@@ -81,7 +109,7 @@ export class Pipeline {
         col=aces(col*1.3); float g=dot(col,vec3(.25,.6,.15)); col=mix(vec3(g),col,1.22); col=mix(col,col*vec3(.94,1.0,1.06),(1.-g)*.55); col=mix(col,col*vec3(1.04,1.0,.95),g*.5);
         col=mix(col,vec3(.55,.02,.01)*(g+.15),uHurt*smoothstep(.05,.4,r2)); col=pow(max(col,0.),vec3(1./2.2));
         col+=(hash12(gl_FragCoord.xy+fract(uTime)*913.)-.5)*GRAIN; col*=step(uBars,vUv.y)*step(vUv.y,1.-uBars); o=vec4(col*uFade,1.); }`,
-      { tScene: { value: null }, tBloom: { value: null }, tStreak: { value: null }, tRays: { value: null }, uExp: this.exposure, uHurt: this.fxParams.hurt, uBars: this.fxParams.bars, uBoost: this.fxParams.boost, uWet: this.fxParams.wet, uDrip: this.fxParams.drip, uFade: this.fxParams.fade, uAsp: { value: 1 }, uRay: { value: 0 }, uIris: { value: 1 }, uPx: { value: new THREE.Vector2() }, uSun: { value: new THREE.Vector2() } });
+      { tScene: { value: null }, tBloom: { value: null }, tStreak: { value: null }, tRays: { value: null }, uExp: this.exposure, uHurt: this.fxParams.hurt, uBars: this.fxParams.bars, uBoost: this.fxParams.boost, uWet: this.fxParams.wet, uDrip: this.fxParams.drip, uFade: this.fxParams.fade, uHaze: this.fxParams.haze, uHazeK: this.fxParams.hazeK, tShaft: { value: null }, uAsp: { value: 1 }, uRay: { value: 0 }, uIris: { value: 1 }, uPx: { value: new THREE.Vector2() }, uSun: { value: new THREE.Vector2() } });
   }
 
   setQuality(name) { this.q = QUALITY[name]; this.qName = name; this.dyn = 1; this.level = 0; this.trial = null; this.cool = 2; this.dirty = true; setLite(!!this.q.lite); this.rung ??= 2; this.wait = 3; this.calm = 0; this.capped = false; if (this.q.lite) this.climb(this.rung); else shared.uRich.value = 0; }
@@ -91,13 +119,13 @@ export class Pipeline {
     const R = this.renderer, cw = Math.max(320, window.innerWidth), ch = Math.max(200, window.innerHeight), dpr = Math.min(window.devicePixelRatio, this.touch ? clamp(1500 / Math.max(cw, ch), this.q.dpr, 2) : this.q.dpr); // small dense screens need more than one pixel per point
     const L = !!this.q.lite, f = L ? Math.min(1, 960 / Math.max(cw, ch)) * this.dyn : dpr * this.q.scale * this.dyn, w = Math.round(cw * f), h = Math.round(ch * f);
     const rich = L && !this.level; if (L && !rich) { R.setPixelRatio(1); R.setSize(w, h, false); } else { R.setPixelRatio(dpr); R.setSize(cw, ch, false); } // struggling phones let the screen do the final enlargement
-    this.size = [w, h, cw, ch]; ['opaque', 'main', 'r0', 'r1', 's0', 's1'].forEach((k) => this[k]?.dispose()); this.mips?.forEach((m) => m.dispose());
+    this.size = [w, h, cw, ch]; ['opaque', 'main', 'r0', 'r1', 's0', 's1', 'v0', 'v1'].forEach((k) => this[k]?.dispose()); this.mips?.forEach((m) => m.dispose());
     const depth = new THREE.DepthTexture(w, h, THREE.UnsignedIntType);
     this.opaque = target(w, h, { depthBuffer: true, depthTexture: depth, samples: this.q.msaa || 0 });
     this.main = target(w, h, { depthBuffer: true });
     this.mips = (L ? [4, 8, 16, 32] : [2, 4, 8, 16, 32, 64]).map((d) => target(w / d, h / d));
     this.r0 = target(w / 4, h / 4); this.r1 = target(w / 4, h / 4);
-    this.s0 = target(w / 8, h / 4); this.s1 = target(w / 8, h / 4);
+    this.v0 = target(w / 4, h / 4); this.v1 = target(w / 4, h / 4); this.beams = false; this.s0 = target(w / 8, h / 4); this.s1 = target(w / 8, h / 4);
     const div = L && !rich ? 6 : this.q.cloudDiv; if (this.clouds) { this.clouds.steps = L && !rich ? 12 : this.q.steps; this.clouds.resize(w / div, h / div); }
     shared.uRes.value.set(w, h); shared.uSceneTex.value = this.opaque.texture; shared.uDepthTex.value = depth; this.dirty = false;
   }
@@ -135,15 +163,17 @@ export class Pipeline {
     if (ray > 0) {
       this.radial.uniforms.uSun.value.set(sx, sy); pass(R, this.mask, this.r0);
       for (const l of lite ? [0.75] : [0.75, 0.75 / 9]) { this.radial.uniforms.uLen.value = l; this.radial.uniforms.t.value = this.r0.texture; pass(R, this.radial, this.r1); [this.r0, this.r1] = [this.r1, this.r0]; }
+      if (lite) { const q = this.smoothen.uniforms; q.t.value = this.r0.texture; q.uPx.value.set(1 / this.r0.width, 1 / this.r0.height); pass(R, this.smoothen, this.r1); [this.r0, this.r1] = [this.r1, this.r0]; } // phones take one coarse pass: hide its grain
     }
+    if (!shared.uUnder.value && veil && (!lite || shared.uRich.value)) { pass(R, this.shaft, this.v0); const q = this.smoothen.uniforms; q.t.value = this.v0.texture; q.uPx.value.set(1 / this.v0.width, 1 / this.v0.height); pass(R, this.smoothen, this.v1); this.beams = true; } else if (this.beams !== false || !this.blank) { this.blank = true; R.setRenderTarget(this.v1); R.clear(); this.beams = false; }
     let src = this.main; const d = this.down.uniforms;
     this.mips.forEach((m, i) => { d.t.value = src.texture; d.uPx.value.set(1 / src.width, 1 / src.height); d.uFirst.value = i ? 0 : 1; pass(R, this.down, m); src = m; });
-    this.bright.uniforms.t.value = this.mips[1].texture; pass(R, this.bright, this.s0);
+    this.bright.uniforms.t.value = this.mips[1].texture; this.bright.uniforms.tWide.value = this.mips[3].texture; pass(R, this.bright, this.s0);
     for (const k of lite ? [2, 12] : [1, 3, 8, 18]) { this.streak.uniforms.t.value = this.s0.texture; this.streak.uniforms.uStep.value = k / this.s0.width; pass(R, this.streak, this.s1); [this.s0, this.s1] = [this.s1, this.s0]; }
     for (let i = this.mips.length - 1; i > 0; i--) { const v = this.up.uniforms; v.t.value = this.mips[i].texture; v.uPx.value.set(1 / this.mips[i].width, 1 / this.mips[i].height); pass(R, this.up, this.mips[i - 1]); }
     u.tScene.value = this.main.texture; u.tBloom.value = this.mips[0].texture; u.tStreak.value = this.s0.texture; u.tRays.value = this.r0.texture; // the lens stops down a little when the sun is in frame
     const stare = on ? clamp(1.25 - off * 1.6, 0, 1) * clamp(shared.uSunDir.value.y * 6, 0, 1) : 0; this.iris = (this.iris ?? 1) + ((1 - 0.42 * stare) - (this.iris ?? 1)) * 0.06; u.uIris.value = this.iris;
-    u.uRay.value = ray * (shared.uUnder.value ? 0.12 : 0.5); u.uPx.value.set(1 / this.main.width, 1 / this.main.height);
+    u.tShaft.value = this.v1.texture; u.uSun.value.set(sx, sy); u.uAsp.value = this.main.width / this.main.height; u.uRay.value = ray * (shared.uUnder.value ? 0.12 : 0.62); u.uPx.value.set(1 / this.main.width, 1 / this.main.height);
     pass(R, this.final, null);
     shared.uPrevViewProj.value.copy(shared.uViewProj.value);
   }
