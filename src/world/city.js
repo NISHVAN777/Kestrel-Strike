@@ -24,7 +24,7 @@ vec3 pal(float h, float s){ // facade colours: limestone, brick, concrete, stucc
 void main(){
   if(vD.z>0.&&vW.y<6.6) discard;
   vec3 N=normalize(vN), V=normalize(uCam-vW); float dist=distance(uCam,vW), seed=vD.x, hue=vD.y; int k=int(vK.y+.5); float u=vK.x, y=vK.z;
-  float hr=hash12(vec2(seed*977.,3.)), hg=hash12(vec2(seed*977.,7.)); vec3 wall=pal(hue,hr), col, emis=vec3(0); float glass=0., rough=.85, spec=.03, ao=1.;
+  float hr=hash12(vec2(seed*977.,3.)), hg=hash12(vec2(seed*977.,7.)); vec3 wall=pal(hue,hr), col, emis=vec3(0); int M=MAPID; if(M==5) wall=mix(wall,vec3(.58,.37,.23)*(.75+.4*hr),.72); else if(M==1) wall=mix(wall,vec3(.66,.63,.56),.45); float glass=0., rough=.85, spec=.03, ao=1.;
   vec2 q2=abs(N.y)>.6?vW.xz:vec2(dot(vW.xz,vec2(N.z,-N.x)),vW.y); float grime=texture(uNoiseTex,q2/vec2(9.,47.)).r, grain=texture(uNoiseTex,q2/5.3).r;
   if(k==${K.GLASS}||k==${K.WALL}||k==${K.SHOP}){
     vec2 cell = k==${K.GLASS}?vec2(1.55+hg*.5,3.9):(k==${K.WALL}?vec2(2.7+hg*.9,3.35):vec2(4.2,5.2)); vec2 q=vec2(u,y)/cell, id=floor(q), f=fract(q), fw=fwidth(q)+1e-4; float aa=clamp(1.5-max(fw.x,fw.y)*1.7,0.,1.);
@@ -51,6 +51,7 @@ void main(){
   else if(k==${K.WHITE}){ col=vec3(.66,.655,.64)*(.8+.3*grime); rough=.5; }
   else if(k==${K.BLANK}){ col=wall*(.72+.55*grime); }
   else { col=vec3[4](vec3(.40,.07,.05),vec3(.06,.16,.23),vec3(.10,.22,.13),vec3(.06,.065,.07))[int(hr*3.99)]*(.8+.4*grain); }
+  if(M==4&&N.y>.35) col=mix(col,vec3(.74,.79,.86)*(.85+.2*grain),smoothstep(.35,.75,N.y)*.92); // snow on the roofs
   vec2 sc=scar(vW); if(sc.x>0.){ float fl=step(.80,fract((vW.y-7.)/3.7)); vec3 inside=mix(vec3(.018,.015,.013),vec3(.16,.15,.14),fl)*(.5+grain); col=mix(col*mix(1.,.10,sc.x),inside,sc.y); glass*=1.-sc.x; emis*=1.-sc.x; rough=mix(rough,.95,sc.x); emis+=vec3(3.2,.75,.12)*sc.y*smoothstep(.52,.8,texture(uNoiseTex,q2/7.+uTime*.05).r)*(1.-fl); }
   float low=clamp((vW.y-7.)/60.,0.,1.); ao*=mix(.42,1.,sqrt(low)); float nl=max(dot(N,uSunDir),0.), sh=0.; if(nl>0.||glass>0.){ sh=texture(uLandTex,vW.xz/WORLD+.5).z; sh=mix(sh,1.,smoothstep(60.,260.,vW.y)); if(sh>.02) sh*=cloudShadow(vW)*(nl>0.?cityShadow(vW+N*6.):1.); } vec3 c=col*(nl*sh*uSunColor/PI+ao*mix(uAmbGround,uAmbSky,N.y*.5+.5)+blastLight(vW,N));
   c+=col*vec3(1.,.60,.28)*uNight*.30*exp(-(vW.y-7.)/11.); // street light spilling onto the lower floors
@@ -66,14 +67,17 @@ const TREE = {
     void main(){ float H=iPos.w, r=hash12(iPos.xz*3.); float d=distance(iPos.xyz,uCam); vT=vec4(aT,r,position.y,1.); vW=vec3(0); vN=normal; gl_Position=vec4(2.,2.,2.,0.); if(d>2300.) return;
       vec3 p=position*H; float a=r*6.28; mat2 R=mat2(cos(a),sin(a),-sin(a),cos(a)); p.xz=R*p.xz; vN.xz=R*vN.xz; if(aT>.5) p+=vN*(hash13(position*31.+r*9.)-.5)*H*.13; p.xz+=(sin(uTime*1.3+iPos.x*.3+position.y*2.)*.5+sin(uTime*2.9+iPos.z))*.010*p.y; vW=iPos.xyz+p; vT.w=cloudShadow(vW)*cityShadow(vW+vec3(0,2,0)); gl_Position=projectionMatrix*viewMatrix*vec4(vW,1.); }`,
   frag: /* glsl */ `in vec3 vW, vN; in vec4 vT; out vec4 o; void main(){ float d=distance(vW,uCam), n=texture(uNoiseTex,(vW.xz+vW.y*vec2(.7,-.6))/6.).r; if(vT.x>.5&&d<700.&&n<.41) discard; vec3 N=normalize(vN), V=normalize(uCam-vW);
-    vec3 col=vT.x>.5?mix(vec3(.05,.085,.022),vec3(.115,.105,.028),vT.y)*(.5+n):vec3(.07,.05,.035); float sh=vT.w, nl=max(dot(N,uSunDir)*.75+.25,0.), ao=mix(.4,1.,vT.z);
+    vec3 col=vT.x>.5?(MAPID==2?mix(vec3(.30,.06,.015),vec3(.40,.24,.03),vT.y):MAPID==4?mix(vec3(.03,.05,.03),vec3(.62,.67,.74),smoothstep(0.,.6,N.y)):mix(vec3(.05,.085,.022),vec3(.115,.105,.028),vT.y))*(.5+n):vec3(.07,.05,.035); float sh=vT.w, nl=max(dot(N,uSunDir)*.75+.25,0.), ao=mix(.4,1.,vT.z);
     o=vec4(col*((nl+pow(max(dot(-V,uSunDir),0.),4.)*.6)*sh*ao*uSunColor/PI*1.1+ao*mix(uAmbGround,uAmbSky,N.y*.5+.5)+vec3(1.,.6,.28)*uNight*.22+blastLight(vW,N)),1.); }`,
 };
 
 export class City {
-  constructor() {
-    this.scene = new THREE.Group(); this.grid = new Map(); this.beacons = []; this.buildings = []; this.falling = []; this.tiles = []; this.hitI = 0;
-    this.generate(); this.plantTrees(); this.buildBridge(); this.buildRubble();
+  constructor(map) { this.scene = new THREE.Group(); this.rubble = null; this.build(map); }
+  /** Lay out the town of a map, clearing away any earlier one. */
+  build(map) {
+    this.scene.traverse((o) => { if (o.isMesh) { o.geometry.dispose(); if (o.material !== this.mat) o.material.dispose(); } }); this.scene.clear(); this.ht?.dispose(); this.map?.dispose();
+    Object.assign(this, { cfg: map, R: map.town, size: map.town / CITY.r, grid: new Map(), beacons: [], buildings: [], falling: [], tiles: [], hitI: 0, bridge: null }); this.down = { x: 60 * this.size, z: CITY.z + 780 * this.size };
+    this.generate(); this.plantTrees(); if (map.bridge) this.buildBridge(); this.buildRubble();
   }
 
   raster(b, on) { // rooftop heights used for street shadows, bombs and navigation
@@ -86,7 +90,7 @@ export class City {
   place(b, x, z) { const c = [1, 0, -1, 0][b.r], s = [0, 1, 0, -1][b.r]; return [b.x + (x * c - z * s) * b.sx, b.z + (x * s + z * c) * b.sx]; }
 
   generate() {
-    const R = rng(20261), B = CITY.block, map = new Uint8Array(64 * 64); this.heights = new Float32Array(512 * 512); const forms = this.forms = buildForms(); forms.forEach((f) => { f.list = []; });
+    const Z = this.size, dense = this.cfg.core, R = rng(this.cfg.seed), B = CITY.block, map = new Uint8Array(64 * 64); this.heights = new Float32Array(512 * 512); const forms = this.forms ||= buildForms(); forms.forEach((f) => { f.list = []; });
     const by = (s) => forms.filter((f) => f.set === s), tw = by('tower'), bl = by('block'), ho = by('house'), pick = (a) => a[R() * a.length | 0]; this.gardens = []; let churches = 0;
     const add = (f, x, z, sx, sy, r) => {
       const b = { f, x, z, sx, sy, r, seed: R(), hue: R(), hp: f.set === 'tower' ? 3 : f.set === 'block' ? 1.6 : 0.8, fall: 0, h: f.h * sy, i: f.list.length }; f.list.push(b); this.buildings.push(b); this.raster(b, true);
@@ -95,9 +99,9 @@ export class City {
     };
     let bag = []; const tower = () => { if (!bag.length) bag = tw.filter((f) => f.name !== 'deco' || R() < 0.6); return bag.splice(R() * bag.length | 0, 1)[0]; }; // every type once before any repeats
     for (let bj = -20; bj < 20; bj++) for (let bi = -20; bi < 20; bi++) {
-      const cx = (bi + 0.5) * B, cz = (bj + 0.5) * B, d = Math.hypot(cx, cz); if (d > CITY.r - 105) continue;
-      const wx = CITY.x + cx, wz = CITY.z + cz, dt = Math.hypot(cx - 60, cz - 780), core = Math.exp(-((dt / 540) ** 2)) + 0.5 * Math.exp(-((Math.hypot(cx + 720, cz + 250) / 320) ** 2));
-      const k = R(), landmark = bi === 0 && bj === 8, park = !landmark && (k < 0.075 || (bi >= 3 && bi <= 5 && bj >= 3 && bj <= 5)); map[(bj + 32) * 64 + bi + 32] = park ? 0 : 128 + k * 120;
+      const cx = (bi + 0.5) * B, cz = (bj + 0.5) * B, d = Math.hypot(cx, cz); if (d > this.R - 105) continue;
+      const wx = CITY.x + cx, wz = CITY.z + cz, dt = Math.hypot(cx - 60 * Z, cz - 780 * Z), core = dense * (Math.exp(-((dt / (540 * Z)) ** 2)) + 0.5 * Math.exp(-((Math.hypot(cx + 720 * Z, cz + 250 * Z) / (320 * Z)) ** 2)));
+      const k = R(), landmark = dense > 0.4 && bi === 0 && bj === Math.round(8 * Z), park = !landmark && (k < 0.075 || (bi >= 3 && bi <= 5 && bj >= 3 && bj <= 5)); map[(bj + 32) * 64 + bi + 32] = park ? 0 : 128 + k * 120;
       if (park) { this.gardens.push([wx, wz, 38, 42]); continue; }
       const face = R() * 4 | 0;
       if (landmark) { add(tw[1], wx, wz, 1.12, 1.42, 0); continue; }
@@ -111,7 +115,7 @@ export class City {
     }
     const cm = new THREE.DataTexture(map, 64, 64, THREE.RedFormat); cm.needsUpdate = true; this.map = cm; this.blocks = map;
     const fl = device.floatLinear, ht = this.ht = new THREE.DataTexture(fl ? this.heights : Uint16Array.from(this.heights, (v) => THREE.DataUtils.toHalfFloat(v)), 512, 512, THREE.RedFormat, fl ? THREE.FloatType : THREE.HalfFloatType); ht.minFilter = ht.magFilter = THREE.LinearFilter; ht.needsUpdate = true; shared.uCityH.value = ht;
-    this.mat = material({ vert: VERT, frag: FRAG });
+    this.mat ||= material({ vert: VERT, frag: FRAG });
     for (const f of forms) { // full detail nearby, plain massing with the same facade far away
       f.near = this.batch(f.geo, f.list.length); f.near.renderOrder = f.set === 'tower' ? 1 : 0; if (f.plain || f.set !== 'tower') { f.far = this.batch(f.plain || this.massing(f), f.list.length); f.far.renderOrder = 2; f.reach = f.set === 'house' ? 750 : f.plain ? 2000 : 1300; }
       for (const b of f.list) { b.row = new Float32Array([b.x, CITY.h, b.z, b.sx, b.sy, [1, 0, -1, 0][b.r], [0, 1, 0, -1][b.r], b.seed, b.hue, 0, b.seed * 6.28]); b.mid = CITY.h + b.h / 2; b.rad = Math.hypot(b.hw * 1.45, b.h * 0.62) + 4; }
@@ -131,7 +135,7 @@ export class City {
   plantTrees() {
     const R = rng(77), out = [], free = (x, z) => this.heights[(((z - CITY.z) / 4096 + 0.5) * 512 | 0) * 512 + (((x - CITY.x) / 4096 + 0.5) * 512 | 0)] < 1, B = CITY.block;
     for (const [x, z, r, n, inner = 0] of this.gardens) for (let i = 0; i < n; i++) for (let t = 0; t < 6; t++) { const px = x + (R() * 2 - 1) * r, pz = z + (R() * 2 - 1) * r; if (Math.max(Math.abs(px - x), Math.abs(pz - z)) < inner || !free(px, pz)) continue; out.push(px, CITY.h - 0.2, pz, 7 + R() * 8); break; }
-    for (let i = -18; i <= 18; i++) for (let s = -1; s <= 1; s += 2) for (const ax of [0, 1]) { const L = Math.sqrt(Math.max(0, 1720 ** 2 - (i * B) ** 2)); for (let a = -L; a < L; a += 24) { if (R() < 0.6 || Math.abs(((a / B) % 1 + 1) % 1 - 0.5) > 0.34) continue; const c = i * B + s * 11.6; out.push(CITY.x + (ax ? a : c), CITY.h, CITY.z + (ax ? c : a), 5.5 + R() * 4); } } // street trees
+    for (let i = -18; i <= 18; i++) for (let s = -1; s <= 1; s += 2) for (const ax of [0, 1]) { const L = Math.sqrt(Math.max(0, (this.R - 130) ** 2 - (i * B) ** 2)); for (let a = -L; a < L; a += 24) { if (R() < 0.6 || Math.abs(((a / B) % 1 + 1) % 1 - 0.5) > 0.34) continue; const c = i * B + s * 11.6; out.push(CITY.x + (ax ? a : c), CITY.h, CITY.z + (ax ? c : a), 5.5 + R() * 4); } } // street trees
     const crown = (x, y, z, r, n = 0) => { const g = new THREE.IcosahedronGeometry(r, n); g.scale(1, 0.86, 1); g.translate(x, y, z); g.setAttribute('aT', new THREE.Float32BufferAttribute(new Float32Array(g.attributes.position.count).fill(1), 1)); return g; }, tr = new THREE.CylinderGeometry(0.02, 0.035, 0.5, 3, 1, true).toNonIndexed(); tr.translate(0, 0.25, 0); tr.setAttribute('aT', new THREE.Float32BufferAttribute(new Float32Array(tr.attributes.position.count), 1));
     const t = mergeVertices(mergeGeometries([tr, crown(0, 0.7, 0, 0.3), crown(0.15, 0.52, 0.08, 0.23), crown(-0.14, 0.56, -0.1, 0.22)] .map((g) => { g.deleteAttribute('uv'); if (g.attributes.aT.array[0]) { const p = g.attributes.position, c = new THREE.Vector3(); for (let i = 0; i < p.count; i++) c.add(new THREE.Vector3().fromBufferAttribute(p, i)); c.divideScalar(p.count); for (let i = 0; i < p.count; i++) { const v = new THREE.Vector3().fromBufferAttribute(p, i).sub(c).normalize(); g.attributes.normal.setXYZ(i, v.x, v.y, v.z); } } return g; })), 1e-3), mat = material({ ...TREE, side: THREE.DoubleSide }), cells = new Map(); this.trees = out.length / 4;
     for (let i = 0; i < out.length; i += 4) { const k = Math.floor((out[i] - CITY.x) / 640) + ',' + Math.floor((out[i + 2] - CITY.z) / 640); if (!cells.has(k)) cells.set(k, []); cells.get(k).push(...out.slice(i, i + 4)); } // tiles, so trees behind the camera cost nothing

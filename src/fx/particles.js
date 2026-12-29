@@ -74,6 +74,7 @@ export class Particles {
   /** Sheet of spray thrown along with a jet that is entering or leaving the sea. */
   spray(p, v, n = 90) { for (let i = 0; i < n; i++) { const k = 0.35 + Math.random() * 0.75, a = Math.random() * 6.283, r = 3 + Math.random() * 6; this.emit(P.SPLASH, p.x + Math.cos(a) * r, 1, p.z + Math.sin(a) * r, v.x * k + Math.cos(a) * 14, 8 + Math.random() * 34, v.z * k + Math.sin(a) * 14, 0.5 + Math.random() * 0.8, 0.25, 1.9); } }
 
+  clear() { this.n = 0; for (const t of [this.a, this.b]) { this.renderer.setRenderTarget(t); this.renderer.setClearColor(0, 0); this.renderer.clear(); } this.renderer.setRenderTarget(null); }
   update(dt) {
     const R = this.renderer; if (this.n) { for (const a of [...this.arr, this.slots]) a.needsUpdate = true; this.eg.setDrawRange(0, this.n); R.setRenderTarget(this.a); R.render(this.es, this.ec); this.n = 0; }
     const u = this.sim.uniforms; ['t0', 't1', 't2'].forEach((k, i) => { u[k].value = this.a.textures[i]; }); u.uDt.value = dt; pass(R, this.sim, this.b); [this.a, this.b] = [this.b, this.a]; ['t0', 't1', 't2'].forEach((k, i) => { this.u[k].value = this.a.textures[i]; });

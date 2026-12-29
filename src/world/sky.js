@@ -62,7 +62,7 @@ export class Sky {
   bounce() { shared.uAmbGround.value.copy(shared.uSunColor.value).multiplyScalar(0.05 * Math.max(0, shared.uSunDir.value.y) + 0.004).addScaledVector(shared.uAmbSky.value, 0.22); }
   /** Direction and colour of the light: the sun, or the moon once the sun has set. */
   light(t) {
-    const e = t.elev * Math.PI / 180, a = t.azim * Math.PI / 180, s = this.sun.set(Math.sin(a) * Math.cos(e), Math.sin(e), Math.cos(a) * Math.cos(e)).normalize(); shared.uNight.value = t.night; shared.uCoverage.value = t.coverage;
+    const e = t.elev * Math.PI / 180, a = t.azim * Math.PI / 180, s = this.sun.set(Math.sin(a) * Math.cos(e), Math.sin(e), Math.cos(a) * Math.cos(e)).normalize(); shared.uNight.value = t.night; shared.uCoverage.value = t.coverage + (this.cover || 0);
     const me = (8 - Math.min(0, t.elev) * 0.75) * Math.PI / 180, ma = a + 2.5; this.moon.set(Math.sin(ma) * Math.cos(me), Math.sin(me), Math.cos(ma) * Math.cos(me), this.live || t.elev < -4 ? smooth(1, -7, t.elev) : 0);
     if (t.elev < -4) { const k = smooth(-4, -9, t.elev); shared.uSunDir.value.copy(this.moon); shared.uMoon.value.set(this.moon.x, this.moon.y, this.moon.z, Math.max(k, 0.001)); shared.uSunColor.value.set(0.27, 0.33, 0.43).multiplyScalar(k); return; }
     shared.uSunDir.value.copy(s); shared.uMoon.value.w = 0;

@@ -1,52 +1,16 @@
 import * as THREE from 'three';
 import { WORLD, CITY } from '../core/glsl.js';
+import { height } from './relief.js';
 import { shared, device, material, passMaterial, pass, target, clamp } from '../core/gfx.js';
 
 const RES = 2048, LEAF = 512, GRID = 32, DETAIL = { value: 2.3 }, MAXN = 700;
 
-// Ridged multifractal mountains over a domain-warped island mask, with a flat bay for the city.
-const HEIGHT = /* glsl */ `
-float ridged(vec2 p){
-  float s=0., a=.5, prev=1.; mat2 m=mat2(1.62,1.18,-1.18,1.62);
-  for(int i=0;i<10;i++){ float n=1.-abs(gnoise(p))*1.25; n=max(n,0.); n*=n; s+=n*a*prev; prev=clamp(n*1.25,.22,1.); a*=.5; p=m*p+vec2(31.7,-11.3); }
-  return s;
-}
-float blob(vec2 p, vec2 c, vec2 r){ return 1.-length((p-c)/r); }
-float landMask(vec2 p){
-  vec2 w = p + 900.*vec2(fbm(p/3800.,4), fbm(p/3800.+40.,4));
-  float l = blob(w, vec2(-600.,-8300.), vec2(10500.,6300.));
-  l = max(l, blob(w, vec2(9300.,3600.), vec2(3000.,2300.)));
-  l = max(l, blob(w, vec2(-8800.,3300.), vec2(2700.,3300.)));
-  l = max(l, blob(w, vec2(4900.,10200.), vec2(2300.,1700.)));
-  l = max(l, blob(w, vec2(-3800.,9800.), vec2(1500.,2100.)));
-  l = max(l, blob(w, vec2(4500.,-500.), vec2(1150.,900.))*.55);
-  return l + .16*fbm(p/1500.,6);
-}
-float terrain(vec2 p){
-  float l = landMask(p);
-  float h = l<0. ? max(l*520.,-140.) : 0.;
-  float up = max(l,0.);
-  h += 70.*smoothstep(0.,.16,up) + 5.*smoothstep(0.,.012,up);
-  h += (55.*fbm(p/700.,6)+20.)*smoothstep(.03,.18,up);
-  vec2 q = p + 420.*vec2(fbm(p/2300.+9.,3), fbm(p/2300.-7.,3));
-  float amp = pow(smoothstep(.05,.72,up),1.25)*mix(.26,1.,smoothstep(-1200.,-4200.,p.y)); // outer islands stay low and rugged
-  float r = mix(ridged(q/1700.+5.), ridged(q/4300.), smoothstep(-1200.,-4200.,p.y));
-  h += amp*r*3300.;
-  float d = length(p-CITY_C);
-  vec2 cd = (p-CITY_C)/max(d,1.); float coast = 1880.+430.*smoothstep(-.06,.42,fbm(cd*1.9+7.,3)+.10*fbm(p/160.,3)); // headlands and coves around the city
-  float park = 10.5+16.*max(0.,fbm(p/420.+3.,3)+.12)*smoothstep(1890.,2010.,d); park = mix(7.,park,smoothstep(1870.,1910.,d));
-  h = h>7. ? mix(h, 7., smoothstep(3100.,1900.,d)) : mix(h, park, smoothstep(coast,coast-55.,d));
-  float e = length(p-vec2(3850.,-500.));
-  h = mix(h, max(h,0.)*.15+9., smoothstep(520.,330.,e));
-  return h;
-}`;
-
 // Water erosion: noise stripes that run downhill and branch, carved into the slopes of the finished relief.
-const ERODE = /* glsl */ `in vec2 vUv; out vec4 o; uniform sampler2D tH; float H(ivec2 p){ return texelFetch(tH,clamp(p,ivec2(0),ivec2(${RES - 1})),0).r; }
+const ERODE = /* glsl */ `in vec2 vUv; out vec4 o; uniform sampler2D tH; uniform float uCut; float H(ivec2 p){ return texelFetch(tH,clamp(p,ivec2(0),ivec2(${RES - 1})),0).r; }
 vec3 gully(vec2 p, vec2 dir){ vec2 ip=floor(p), fp=p-ip; vec3 va=vec3(0); float wt=0.; for(int i=-2;i<=1;i++) for(int j=-2;j<=1;j++){ vec2 q=vec2(i,j), h=hash22(ip-q)*.5, pp=fp+q-h; float d=dot(pp,pp), w=exp(-d*2.), m=dot(pp,dir)*6.2831853; wt+=w; va+=vec3(cos(m),-sin(m)*dir)*w; } return va/wt; }
 void main(){ ivec2 i=ivec2(gl_FragCoord.xy); vec2 p=(vUv-.5)*WORLD; float h=H(i), t=WORLD/${RES}.; vec2 g=vec2(0); for(int k=-2;k<=2;k++) g+=vec2(H(i+ivec2(2,k))-H(i+ivec2(-2,k)), H(i+ivec2(k,2))-H(i+ivec2(k,-2)))*.2; g/=4.*t;
   float s=length(g), k=smoothstep(45.,260.,h)*smoothstep(.10,.45,s); vec3 e=vec3(0); float cut=0.;
-  if(k>0.){ vec2 dir=vec2(g.y,-g.x)*(1.5/max(s,.35)); float a=.5, f=1.; for(int n=0;n<5;n++){ vec3 q=gully(p/560.*f, dir+e.zy*vec2(1.,-1.)*.9); e+=q*a*vec3(1.,f,f); a*=.5; f*=2.; } cut=(e.x-.35)*k; }
+  if(k>0.){ vec2 dir=vec2(g.y,-g.x)*(1.5/max(s,.35)); float a=.5, f=1.; for(int n=0;n<5;n++){ vec3 q=gully(p/560.*f, dir+e.zy*vec2(1.,-1.)*.9); e+=q*a*vec3(1.,f,f); a*=.5; f*=2.; } cut=(e.x-.35)*k*uCut; }
   o=vec4(h+cut*mix(34.,74.,smoothstep(300.,1200.,h)),0,0,1); }`;
 
 const FRAG = /* glsl */ `
@@ -57,7 +21,7 @@ vec3 cityGround(vec2 p, float dist, vec3 base, out float emis){
   vec2 id = floor(c/B); vec2 f = (fract(c/B)-.5)*B; vec2 e = B*.5-abs(f);   // distance to the road centre lines
   float road = 1.-smoothstep(R-.4,R+.4,min(e.x,e.y)); float walk = 1.-smoothstep(R+4.,R+4.6,min(e.x,e.y));
   float kind = texelFetch(uCityMap, ivec2(id)+32, 0).r;
-  vec3 lot = kind<.2 ? vec3(.055,.095,.028)*(.6+.9*tex(p/60.).r) : vec3(.17,.165,.155)*(.7+.5*tex(p/45.).r);
+  int M = MAPID; vec3 lot = M==4 ? vec3(.62,.66,.70)*(.75+.4*tex(p/45.).r) : M==5 && kind>=.2 ? vec3(.44,.27,.155)*(.7+.5*tex(p/45.).r) : kind<.2 ? vec3(.055,.095,.028)*(.6+.9*tex(p/60.).r) : vec3(.17,.165,.155)*(.7+.5*tex(p/45.).r);
   vec3 col = mix(lot, vec3(.23,.225,.215), walk);
   vec3 asph = vec3(.035,.036,.04)*(.8+.5*tex(p/18.).r);
   float along = e.x<e.y ? f.y : f.x, across = min(e.x,e.y); bool inter = max(e.x,e.y)<R+1.;
@@ -72,7 +36,7 @@ vec3 cityGround(vec2 p, float dist, vec3 base, out float emis){
   float sp = along + sgn*uTime*14. + hash12(id*7.+(e.x<e.y?3.:9.))*200.; float slot=floor(sp/14.);
   float car = step(.62,hash12(vec2(slot, (e.x<e.y?id.x:id.y+91.)*3.+sgn)))*smoothstep(2.4,.6,abs(fract(sp/14.)*14.-7.))*smoothstep(1.4,.4,abs(across-R*.5))*smoothstep(1150.,1350.,dist); // far traffic is only a string of lights
   emis = road*car*1.6*(.25+uNight) + uNight*lamp*.42;
-  return mix(base, col, smoothstep(1850.,1800.,length(c)));
+  return mix(base, col, smoothstep(uTownR,uTownR-50.,length(c)));
 }
 // Cliffs are sampled stretched downhill, so cracks and buttresses stand upright; flats use the plain projection.
 #define FLUTE vec4 X=tex(vec2(vW.z,h*.36)/150.), Y=tex(p/170.), Z=tex(vec2(vW.x,h*.36)/150.), x2=tex(vec2(vW.z,h*.5)/31.), y2=tex(p/34.), z2=tex(vec2(vW.x,h*.5)/31.); rk=X*w.x+Y*w.y+Z*w.z; rk2=x2*w.x+y2*w.y+z2*w.z; X-=.5; Y-=.5; Z-=.5; x2-=.5; y2-=.5; z2-=.5; rn=(vec3(0.,X.a*.5,X.b)*w.x+vec3(Y.b,0.,Y.a)*w.y+vec3(Z.b,Z.a*.5,0.)*w.z)*2.6*mid+(vec3(0.,x2.a*.5,x2.b)*w.x+vec3(y2.b,0.,y2.a)*w.y+vec3(z2.b,z2.a*.5,0.)*w.z)*1.7*near;
@@ -101,23 +65,31 @@ void main(){
   float rocky = smoothstep(.20,.34,steep+(n-.5)*.16);
   float bed = h+a.r*150.+b.r*34.+(p.x+p.y*.6)*.09, ledge = tex(vec2(bed/210.,a.g*.3)).r; // tilted beds of harder and softer stone
   N = normalize(N + mix(vec3(g.x,0.,g.y), rn, rocky) + vec3(0.,(ledge-.5)*1.1*rocky*mid,0.));
-  vec3 rock = mix(vec3(.17,.155,.145), vec3(.41,.365,.315), smoothstep(.28,.72,rockN)); rock = mix(rock, vec3(.36,.27,.20), smoothstep(.5,.72,ledge)*.55); rock = mix(rock, vec3(.20,.205,.21), smoothstep(.46,.30,ledge)*.6);
-  rock *= (.72+.55*a.r)*(1.-.62*crack); rock = mix(rock, vec3(.13,.145,.07), smoothstep(.55,.75,b.r)*smoothstep(1100.,500.,h)*.5*N.y); // moss and lichen low down
+  int M = MAPID; const vec3 RA[6]=vec3[6](vec3(.17,.155,.145),vec3(.20,.205,.18),vec3(.16,.150,.145),vec3(.030,.027,.027),vec3(.13,.145,.165),vec3(.30,.115,.055)), RB[6]=vec3[6](vec3(.41,.365,.315),vec3(.50,.485,.43),vec3(.38,.345,.30),vec3(.125,.105,.098),vec3(.36,.385,.41),vec3(.60,.30,.155)), RC[6]=vec3[6](vec3(.36,.27,.20),vec3(.36,.36,.27),vec3(.34,.25,.18),vec3(.16,.075,.050),vec3(.26,.28,.31),vec3(.70,.47,.29)), RD[6]=vec3[6](vec3(.20,.205,.21),vec3(.24,.25,.23),vec3(.19,.19,.20),vec3(.045,.045,.050),vec3(.17,.19,.22),vec3(.27,.075,.045));
+  vec3 rock = mix(RA[M], RB[M], smoothstep(.28,.72,rockN)); rock = mix(rock, RC[M], smoothstep(.5,.72,ledge)*(M==5?.85:.55)); rock = mix(rock, RD[M], smoothstep(.46,.30,ledge)*(M==5?.8:.6));
+  rock *= (.72+.55*a.r)*(1.-.62*crack); rock = mix(rock, vec3(.13,.145,.07), smoothstep(.55,.75,b.r)*smoothstep(1100.,500.,h)*(M==1?1.7:M==3||M==5?0.:.5)*N.y); // moss and lichen low down
   vec3 grass = mix(vec3(.052,.082,.022), vec3(.15,.145,.05), smoothstep(.35,.7,n)); grass = mix(grass, vec3(.17,.145,.075), smoothstep(500.,1200.,h+n*200.)*.75);
+  if(M==1) grass = mix(vec3(.030,.075,.018), vec3(.085,.135,.030), smoothstep(.35,.7,n)); else if(M==2) grass = mix(vec3(.105,.088,.026), vec3(.235,.165,.052), smoothstep(.3,.7,n)); else if(M==3) grass = mix(vec3(.022,.020,.020), vec3(.070,.060,.052), smoothstep(.3,.75,n)); else if(M==5) grass = mix(vec3(.34,.165,.080), vec3(.52,.32,.17), smoothstep(.3,.72,n));
   grass *= .72+.56*c.r; grass = mix(grass, vec3(.075,.062,.040), smoothstep(.60,.78,c.r*.6+b.r*.4)*.55*mid); // worn patches of soil
-  float scree = smoothstep(.10,.20,steep)*(1.-rocky)*smoothstep(160.,520.,h+n*180.); grass = mix(grass, vec3(.27,.25,.225)*(.6+.8*mix(c.r,d.r,near*.6)), scree*.8);
+  float scree = smoothstep(.10,.20,steep)*(1.-rocky)*smoothstep(160.,520.,h+n*180.); grass = mix(grass, (M==5?vec3(.42,.22,.12):M==3?vec3(.075,.065,.06):vec3(.27,.25,.225))*(.6+.8*mix(c.r,d.r,near*.6)), scree*.8);
   vec3 col = mix(grass, rock, rocky); float rough = .92;
   float fo = forestMask(p, h, sqrt(max(.03,1.-dot(land.xy*2.-1.,land.xy*2.-1.))));
-  float crown = mix(.5, tex(p/53.).r*.55+tex(p.yx/29.).r*.45, mid); col = mix(col, mix(vec3(.012,.024,.010),vec3(.050,.080,.022),smoothstep(.36,.66,crown))*(.6+.9*b.r), fo*.94); N = normalize(N+vec3(c.b-.5,0.,c.a-.5)*fo*1.3*mid); // the canopy seen from above
+  float crown = mix(.5, tex(p/53.).r*.55+tex(p.yx/29.).r*.45, mid); col = mix(col, (M==2 ? mix(vec3(.050,.028,.010),mix(vec3(.30,.115,.018),vec3(.30,.20,.030),b.r),smoothstep(.34,.66,crown)) : M==4 ? mix(vec3(.012,.022,.020),vec3(.45,.50,.55),smoothstep(.42,.70,crown)) : M==3 ? vec3(.018,.017,.015) : mix(vec3(.012,.024,.010),vec3(.050,.080,.022),smoothstep(.36,.66,crown)))*(.6+.9*b.r), fo*.94); N = normalize(N+vec3(c.b-.5,0.,c.a-.5)*fo*1.3*mid); // the canopy seen from above
   float sand = smoothstep(7.5,3.,h+(b.r-.5)*4.)*(1.-rocky*.8);
-  col = mix(col, mix(vec3(.46,.38,.26),vec3(.36,.29,.2),c.r), sand);
+  col = mix(col, M==1?mix(vec3(.66,.60,.46),vec3(.54,.47,.34),c.r):M==3?vec3(.034,.032,.034)*(.6+.8*c.r):M==4?vec3(.40,.43,.47)*(.7+.5*c.r):M==5?mix(vec3(.50,.29,.16),vec3(.40,.21,.11),c.r):mix(vec3(.46,.38,.26),vec3(.36,.29,.2),c.r), sand);
   float wet = smoothstep(2.2,.2,h); col *= mix(1.,.42,wet); rough = mix(rough,.35,wet*sand);
-  float snow = smoothstep(1290.,1500., h+(n-.5)*520.+(c.r-.5)*150.*mid+(ledge-.5)*160.-steep*420.)*smoothstep(.54,.33,steep+(rockN-.5)*.35+crack*.12); col = mix(col, col*.55, smoothstep(.0,.35,snow)*(1.-snow)*rocky); // meltwater darkens the rim
+  float cold = M==4 ? -2600. : M==2 ? -160. : (M==0 ? 0. : 1e5);
+  float snow = smoothstep(1290.+cold,1500.+cold, h+(n-.5)*520.+(c.r-.5)*150.*mid+(ledge-.5)*160.-steep*420.)*smoothstep(.54,.33,steep+(rockN-.5)*.35+crack*.12); col = mix(col, col*.55, smoothstep(.0,.35,snow)*(1.-snow)*rocky); // meltwater darkens the rim
   col = mix(col, vec3(.86,.89,.94)*(.9+.14*c.r), snow); rough = mix(rough,.5,snow);
+  vec3 lava = vec3(0);
+  if(M==3){ // lava in the crater and down the gullies, cooling to a crust on the way
+    vec2 q=p-vec2(-300.,-7900.); float r=length(q), g1=atan(q.y,q.x)*.63662, wob=(tex(p/2600.).r-.5)*.22; float run=smoothstep(.74,.90,tex(vec2(g1*2.+wob,r/30000.+.2)).g)*smoothstep(5600.,2600.,r)+smoothstep(.70,.86,tex(vec2(g1*4.+wob*1.5,r/17000.+.6)).g)*smoothstep(2600.,900.,r)*.8+smoothstep(520.,400.,r); float crust=smoothstep(.35,.62,tex(p/61.+uTime*.0011).r*.6+tex(p.yx/19.-uTime*.002).r*.4);
+    run=clamp(run,0.,1.)*smoothstep(60.,220.,h); col=mix(col,vec3(.02,.015,.013),run); lava=vec3(5.5,.95,.10)*run*(.10+.90*crust*crust)*(.75+.35*uNight); }
+  if(M==4) { col=mix(col,vec3(.55,.72,.82),smoothstep(9.,2.,h)*(1.-sand)); }
   float em=0.; float cd=length(p-CITY_C);
-  if(cd<1870.) { col = cityGround(p, dist, col, em); N = normalize(mix(N,vec3(0,1,0),smoothstep(1870.,1820.,cd))); }
+  if(cd<uTownR+20.) { col = cityGround(p, dist, col, em); N = normalize(mix(N,vec3(0,1,0),smoothstep(uTownR+20.,uTownR-30.,cd))); }
   vec2 sc=scar(vW); col=mix(col,vec3(.022,.018,.015)*(.6+c.r),sc.x*.93); em*=1.-sc.x; snow*=1.-sc.x; N=normalize(N+vec3(d.b-.5,0.,d.a-.5)*sc.y*1.4); // scorched, churned craters
-  float sh = land.z*cloudShadow(vW); if(cd<2600.) sh *= cityShadow(vW+vec3(0,1,0));
+  float sh = land.z*cloudShadow(vW); if(cd<uTownR+750.) sh *= cityShadow(vW+vec3(0,1,0));
   float ao = land.w*mix(1.,(.62+.6*rockN)*(1.-.45*crack),rocky*.9);
   vec3 V = normalize(uCam-vW); float nl = max(dot(N,uSunDir),0.);
   vec3 lit = col*(nl*sh*uSunColor/PI*1.1 + ao*mix(uAmbGround,uAmbSky,N.y*.5+.5)+blastLight(vW,N));
@@ -127,13 +99,13 @@ void main(){
   lit += uSunColor*sh*ggx(N,V,uSunDir,max(rough,.25),.03)*mix(.35,1.,snow+wet);
   lit += snow*.12*ao*uAmbSky*vec3(.5,.75,1.);
   lit += em*vec3(1.,.62,.27)*(.15+.85*uNight);
-  o = vec4(lit,1.);
+  o = vec4(lit+lava,1.);
 }`;
 
 export class Terrain {
-  constructor(renderer) {
+  constructor(renderer, map) {
     this.renderer = renderer; this.scene = new THREE.Group();
-    this.buildNoise(); this.buildHeight(); this.buildMesh();
+    this.buildNoise(); this.buildHeight(map); this.buildMesh();
   }
 
   buildNoise() {
@@ -144,15 +116,16 @@ export class Terrain {
     pass(this.renderer, m, rt); shared.uNoiseTex.value = rt.texture; m.dispose();
   }
 
-  buildHeight() {
+  /** Raise the land of a map. Safe to call again for another one. */
+  buildHeight(map) {
     const full = target(RES, RES, { type: THREE.FloatType, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter });
-    const m = passMaterial(HEIGHT + /* glsl */ `in vec2 vUv; out vec4 o; void main(){ o=vec4(terrain((vUv-.5)*WORLD),0,0,1); }`);
-    const raw = target(RES, RES, { type: THREE.FloatType, format: THREE.RedFormat, /* one channel: 16 MB instead of 64, phones are short of memory while loading */ minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter }), er = passMaterial(ERODE, { tH: { value: raw.texture } });
+    const m = passMaterial(height(map) + /* glsl */ `in vec2 vUv; out vec4 o; void main(){ o=vec4(terrain((vUv-.5)*WORLD),0,0,1); }`);
+    const raw = target(RES, RES, { type: THREE.FloatType, format: THREE.RedFormat, /* one channel: 16 MB instead of 64, phones are short of memory while loading */ minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter }), er = passMaterial(ERODE, { tH: { value: raw.texture }, uCut: { value: map.cut } });
     pass(this.renderer, m, raw); pass(this.renderer, er, full); m.dispose(); er.dispose(); raw.dispose();
     // CPU copy for collision, AI and foliage-free queries; read in strips to avoid a big stall allocation.
-    this.h = new Float32Array(RES * RES); const strip = new Float32Array(RES * 256 * 4);
+    this.h ||= new Float32Array(RES * RES); const strip = new Float32Array(RES * 256 * 4);
     for (let y = 0; y < RES; y += 256) { this.renderer.readRenderTargetPixels(full, 0, y, RES, 256, strip); for (let i = 0; i < RES * 256; i++) this.h[y * RES + i] = strip[i * 4]; }
-    full.dispose();
+    full.dispose(); shared.uHeightMap.value?.dispose();
     let t; if (device.floatLinear) t = new THREE.DataTexture(this.h, RES, RES, THREE.RedFormat, THREE.FloatType);
     else { // many phones cannot filter 32-bit textures: split each height into two 16-bit parts that filter exactly and add up in the shader
       const d = new Uint16Array(RES * RES * 2), half = THREE.DataUtils.toHalfFloat; for (let i = 0; i < this.h.length; i++) { const c = Math.round(this.h[i] / 4) * 4; d[i * 2] = half(c); d[i * 2 + 1] = half(this.h[i] - c); }
@@ -165,6 +138,7 @@ export class Terrain {
     for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { let mx = -1e9; for (let y = 0; y <= c; y++) for (let x = 0; x <= c; x++) mx = Math.max(mx, this.h[Math.min(RES - 1, j * c + y) * RES + Math.min(RES - 1, i * c + x)]); lv[j * n + i] = mx; }
     this.pyr = [lv];
     for (let s = n / 2; s >= 1; s /= 2) { const p = this.pyr.at(-1), q = new Float32Array(s * s); for (let j = 0; j < s; j++) for (let i = 0; i < s; i++) q[j * s + i] = Math.max(p[2 * j * 2 * s + 2 * i], p[2 * j * 2 * s + 2 * i + 1], p[(2 * j + 1) * 2 * s + 2 * i], p[(2 * j + 1) * 2 * s + 2 * i + 1]); this.pyr.push(q); }
+    this.row = 0; if (this.landRT) return; // the light maps and their shader are reused
     this.landRT = target(RES, RES, { type: THREE.UnsignedByteType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, anisotropy: 4 });
     // Normals, long mountain shadows and large-scale AO, re-baked whenever the sun moves.
     this.bake = passMaterial(/* glsl */ `in vec2 vUv; out vec4 o; uniform vec3 uL;
