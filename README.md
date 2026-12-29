@@ -1,6 +1,6 @@
 # Kestrel Strike
 
-A browser fighter-jet game. Everything (terrain, city, jets, textures, sound) is generated in code; there are no asset files.
+A browser fighter-jet game. Everything (terrain, city, jets, textures, sound) is generated in code; there are no asset files except small preview pictures of the maps.
 
 ## Play
 
@@ -10,7 +10,7 @@ To play offline, run `npm install` and `npm run build`, then open `dist/index.ht
 
 ## Levels and saving
 
-There are 100 levels in ten chapters, with eight kinds of goal and three stars each. Clearing a level opens the next one. The game also has a branching story mission, endless waves and free flight.
+There are 100 levels in ten chapters, with eight kinds of goal and three stars each. Clearing a level opens the next one. Chapters take place on different maps. **Maps** is a separate area: pick any of the six maps and fly freely, dogfight, race through rings or hold out against endless waves, with records kept per map. There is also a branching story mission.
 
 Progress is kept in the browser (`localStorage`, key `kestrel`): cleared levels, stars, best scores, settings, and a checkpoint at every wave, ring or story stage that the **Continue** button returns to. Guests keep it on that device and browser only.
 
@@ -52,8 +52,10 @@ Add `#debug` to the URL of a build to expose `window.__game` for testing.
 | Touch controls | `src/game/touch.js` |
 | Branching mission | `src/game/story.js` |
 | The 100 levels, their goals and difficulty | `src/game/levels.js` |
+| The maps: settings, land shapes, preview pictures | `src/world/maps.js`, `src/world/relief.js`, `src/ui/previews.js` |
+| Snow and ash | `src/fx/fall.js` |
 
 ## Branches
 
 `main` holds releases, `develop` integrates, and each area was built on its own branch:
-`feature/world`, `feature/rendering`, `feature/aircraft`, `feature/gameplay`, `feature/sea-dive`, `feature/living-world`, `feature/deploy`, `feature/fly`, `feature/mobile`, `feature/levels`, `feature/graphics-2`, `feature/login`.
+`feature/world`, `feature/rendering`, `feature/aircraft`, `feature/gameplay`, `feature/sea-dive`, `feature/living-world`, `feature/deploy`, `feature/fly`, `feature/mobile`, `feature/levels`, `feature/graphics-2`, `feature/login`, `feature/maps`.
