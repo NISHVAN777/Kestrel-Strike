@@ -89,7 +89,7 @@ export function tickLevel(G, dt) {
   if (L.kind === 'W' && G.junoLost) return G.finish(false, 'Juno is down', 'Your wingman had to eject. Stay closer and draw the fighters away.');
   if (L.keep && G.city < L.keep) return G.finish(false, 'The city was hit too hard', 'Go for the bombers first. The fighters can wait.');
   if (L.kind === 'R') {
-    const g = G.gate; if (g) { const s0 = G.gatePrev, s1 = V().subVectors(p.p, g.p).dot(g.n); if (s0 !== undefined && s0 * s1 <= 0 && Math.abs(s1) < 80 && p.p.distanceTo(g.p) < g.r + Math.abs(s1) + 8) { g.dead = true; G.gateI++; G.score += 100; G.audio.pick(); G.gate = G.course.rings[G.gateI] || null; G.gatePrev = undefined; if (!G.gate) return win(G, L); G.checkpoint?.(); } else G.gatePrev = s1; }
+    const g = G.gate; if (g) { const s0 = G.gatePrev, s1 = V().subVectors(p.p, g.p).dot(g.n); if (s0 !== undefined && s0 * s1 <= 0 && Math.abs(s1) < 80 && p.p.distanceTo(g.p) < g.r + Math.abs(s1) + 8) { g.dead = true; G.gateI++; G.score += 100; G.audio.ring(G.gateI); G.gate = G.course.rings[G.gateI] || null; G.gatePrev = undefined; if (!G.gate) return win(G, L); G.checkpoint?.(); } else G.gatePrev = s1; }
     if (left <= 0) return G.finish(false, 'Out of time', 'Hold Boost on the straights and ease off before the turns.');
     if (L.chase && !G.waveOn && G.clock > 6) G.spawn(wing(L.chase, L.n)); return;
   }

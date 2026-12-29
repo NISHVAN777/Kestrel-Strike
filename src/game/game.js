@@ -58,6 +58,7 @@ export class Game {
   get(type) { const c = this.pool[type].pop() || new Craft(type, this); c.t = this.stats?.[type] || TYPES[type]; c.reset(); return c; }
   stow(c) { if (c === this.player) return; c.hide(); this.pool[c.type]?.push(c); }
   spawn(list) {
+    this.audio.contact();
     const a0 = rand(-0.5, 0.5) + this.face; let k = 0;
     for (const [type, n] of list) for (let i = 0; i < n; i++) {
       const c = this.get(type); let p, d;
@@ -78,7 +79,7 @@ export class Game {
     for (const c of this.crafts) if (!c.dead || c.dying) c.visuals(dt, this.time, this.camera.position);
     this.crafts = this.crafts.filter((c) => { if (c.gone && c !== p) { this.stow(c); c.gone = false; return false; } return true; });
     this.cam(dt, input); this.tracers.set(this.bullets);
-    const w = this.missiles.some((m) => m.target === p) ? 3 : this.lockT >= 1 ? 2 : this.lockT > 0 ? 1 : 0; this.warn = w; this.audio.update(p, w, this.time, this.mode !== 'menu' && !p.dead);
+    const w = this.missiles.some((m) => m.target === p) ? 3 : this.lockT >= 1 ? 2 : this.lockT > 0 ? 1 : 0; this.warn = w; this.audio.update(p, w, this.time, this.mode !== 'menu' && !p.dead, this.around());
     if (p.mach > 1 && !this.supersonic) { this.supersonic = true; this.audio.sonic(); this.shake = Math.max(this.shake, 0.5); } else if (p.mach < 0.95) this.supersonic = false;
   }
 
@@ -146,10 +147,10 @@ export class Game {
     if (input.hit('KeyC') || pad?.cam) this.view = (this.view + 1) % 3;
   }
   dropFlares(c) { this.audio.flare(); for (let i = 0; i < 10; i++) { const s = i % 2 ? 1 : -1; t1.copy(c.v).multiplyScalar(0.72).addScaledVector(c.right, s * rand(18, 55)).addScaledVector(c.up, rand(-25, -5)); this.particles.emit(P.FLARE, c.p.x, c.p.y, c.p.z, t1.x, t1.y, t1.z, rand(2, 3.2), 3.2, 2); } for (const m of this.missiles) if (m.target === c && m.p.distanceTo(c.p) < 1900 && Math.random() < 0.85) { m.target = null; m.lost = true; } }
-  shoot(o, dir, owner, spread, dmg) { const v = dir.clone().add(t1.set(rand(-1, 1), rand(-1, 1), rand(-1, 1)).multiplyScalar(spread)).normalize().multiplyScalar(1350).addScaledVector(owner.v, 0.5); this.bullets.push({ p: o.clone(), v, team: owner.team, owner, life: 1.9, dmg }); if (owner === this.player) this.shots++; }
+  shoot(o, dir, owner, spread, dmg) { const v = dir.clone().add(t1.set(rand(-1, 1), rand(-1, 1), rand(-1, 1)).multiplyScalar(spread)).normalize().multiplyScalar(1350).addScaledVector(owner.v, 0.5); this.bullets.push({ p: o.clone(), v, team: owner.team, owner, life: 1.9, dmg }); if (owner === this.player) this.shots++; else { const s = this.hear(o); this.audio.distantGun(s.d, s.pan); } }
   launch(c, target) {
     const mesh = missileMesh(); mesh.position.copy(c.p).addScaledVector(c.up, -1.6).addScaledVector(c.right, (this.msl % 2 ? 1 : -1) * (c === this.player ? 3.6 : 2)); mesh.quaternion.copy(c.q); this.scene.add(mesh); this.missiles.push({ mesh, p: mesh.position, q: mesh.quaternion, v: c.v.clone(), dir: c.fwd.clone(), speed: c.speed + 25, target, owner: c, team: c.team, life: 9, turn: c === this.player ? 2.3 : c.type === 'ace' ? 1.05 : 0.8, age: 0 });
-    this.audio.missile(); if (target === this.player) this.say('OVERWATCH', 'Missile inbound. Flares, flares.');
+    if (c === this.player) this.audio.missile(); else { const s = this.hear(c.p); this.audio.missile(Math.max(s.d, 1), s.pan); } if (target === this.player) this.say('OVERWATCH', 'Missile inbound. Flares, flares.');
   }
 
   // ---------- AI ----------
@@ -158,6 +159,7 @@ export class Game {
     if (up > 0) dir.y = Math.max(dir.y, Math.min(0.95, up * 1.6 + 0.12)); return dir.normalize();
   }
   think(c, dt) {
+    { const d = c.p.distanceTo(this.player.p); if (d < 170 && !c.close && !this.player.dead && this.mode !== 'menu' && c.v.distanceTo(this.player.v) > 120) { c.close = true; this.audio.whoosh(clamp(1.1 - d / 220, 0.25, 0.95), this.hear(c.p).pan, c.type === 'bomber' ? 0.7 : 1); } else if (d > 420) c.close = false; } // jets roar as they flash past
     if (c.dead) { if (c.dying > 0) { c.dying -= dt; const m = c._cmd; c.step(dt, m); if (c.dying <= 0) this.blow(c); } return; }
     const A = c.ai, cmd = c._cmd ||= { pitch: 0, roll: 0, yaw: 0, throttle: 0.8, ab: 0, brake: 0 }, foe = this.pick(c); A.t -= dt; A.gun -= dt; A.msl -= dt; const dir = (c._dir ||= V());
     if (c.type === 'bomber') {
@@ -189,13 +191,14 @@ export class Game {
     const B = this.bullets; let n = 0;
     for (const b of B) {
       b.life -= dt; t1.copy(b.p); b.p.addScaledVector(b.v, dt); let hit = b.life <= 0; const len = b.v.length() * dt; t2.copy(b.v).normalize();
-      if (!hit) for (const c of this.crafts) { if (c.team === b.team || c.dead) continue; t3.copy(c.p).sub(t1); const s = clamp(t3.dot(t2), 0, len); t3.copy(t1).addScaledVector(t2, s); const r = c === this.player ? 6.5 : c.t.r; if (t3.distanceToSquared(c.p) < r * r) { hit = true; this.particles.burst(P.SPARK, t3, 5, 45, 0.4, 0.14, 0.05, c.v); this.particles.emit(P.FLASH, t3.x, t3.y, t3.z, c.v.x, c.v.y, c.v.z, 0.12, 5, 7); if (b.owner === this.player) { this.hitT = 0.12; this.hits++; } this.damage(c, b.dmg, b.owner); break; } }
-      if (!hit) { const h = this.terrain.height(b.p.x, b.p.z); if (b.p.y < Math.max(h, 0)) { hit = true; if (h < 0) this.particles.splash(b.p, 5, 0.42); else { b.p.y = h + 0.4; this.chip(b.p, TINT.earth, t2); } } else if (b.p.y < 420) { const o = this.touchPath(t1, b.p); if (o) { hit = true; this.chip(b.p, o.ship ? TINT.metal : TINT.concrete, t2, true); this.wound(o, b.dmg * 0.006, b.p, b.owner); } } }
+      if (!hit) for (const c of this.crafts) { if (c.team === b.team || c.dead) continue; t3.copy(c.p).sub(t1); const s = clamp(t3.dot(t2), 0, len); t3.copy(t1).addScaledVector(t2, s); const r = c === this.player ? 6.5 : c.t.r; if (t3.distanceToSquared(c.p) < r * r) { hit = true; this.particles.burst(P.SPARK, t3, 5, 45, 0.4, 0.14, 0.05, c.v); this.particles.emit(P.FLASH, t3.x, t3.y, t3.z, c.v.x, c.v.y, c.v.z, 0.12, 5, 7); if (b.owner === this.player) { this.hitT = 0.12; this.hits++; this.audio.tick(); } this.damage(c, b.dmg, b.owner); break; } }
+      if (!hit) { const h = this.terrain.height(b.p.x, b.p.z); if (b.p.y < Math.max(h, 0)) { hit = true; if (h < 0) { this.particles.splash(b.p, 5, 0.42); const s = this.hear(b.p); if (s.d < 900) this.audio.splash(s.d, s.pan); } else { b.p.y = h + 0.4; this.chip(b.p, TINT.earth, t2); } } else if (b.p.y < 420) { const o = this.touchPath(t1, b.p); if (o) { hit = true; this.chip(b.p, o.ship ? TINT.metal : TINT.concrete, t2, true); this.wound(o, b.dmg * 0.006, b.p, b.owner); } } }
       if (!hit) B[n++] = b;
     }
     B.length = n; for (const c of this.crafts) c.locked = Math.max(0, c.locked - dt);
     this.missiles = this.missiles.filter((m) => {
       m.life -= dt; m.age += dt; if (m.target?.dead) m.target = null; let boom = m.life <= 0, struck = null;
+      if (m.team && !m.passed && m.p.distanceToSquared(this.player.p) < 3600) { m.passed = true; this.audio.whoosh(0.8, this.hear(m.p).pan, 1.7); }
       if (m.age < 0.2) { m.fall = (m.fall || 5) + 26 * dt; m.p.addScaledVector(m.v, dt); m.p.y -= m.fall * dt; return true; } // drops clear of the rail before the motor lights
       if (!m.lit) { m.lit = true; this.particles.burst(P.FLASH, m.p, 1, 0, 0.16, 5, 9, m.v); this.particles.burst(P.SMOKE, m.p, 5, 9, 1.2, 0.8, 4, m.v); } m.speed = Math.min(m.team ? 560 : 800, m.speed + 420 * dt);
       if (m.target && m.age > 0.25) { const tgt = m.target, d = m.p.distanceTo(m.target.p); m.target.locked = 0.3; t1.copy(m.target.p).addScaledVector(m.target.v, Math.min(d / m.speed, 1.5) * 0.85).sub(m.p).normalize(); const a = m.dir.angleTo(t1); if (a > 1.9) m.target = null; else if (a > 1e-4) m.dir.lerp(t1, Math.min(1, m.turn * dt / a)).normalize(); if (d < (m.team ? 13 : 17) + m.speed * dt * 0.5) { boom = true; struck = tgt; this.damage(tgt, m.team ? 26 * this.tune.dmg : 62, m.owner); if (m.owner === this.player) { this.hitT = 0.25; } } } else if (m.lost) m.dir.y -= dt * 0.25;
@@ -206,20 +209,24 @@ export class Game {
     });
   }
   damage(c, d, by) {
-    if (c.dead || (c === this.player && this.sub)) return; c.hp -= d; if (c === this.player) { this.hurt = Math.min(1, this.hurt + d * 0.035); this.shake = Math.max(this.shake, 0.25 + d * 0.02); if (d > 5) this.audio.thud(); }
-    if (c.hp <= 0) { if (c === this.player) this.die(); else { c.dead = true; c.dying = c.type === 'bomber' ? 3.2 : rand(0.2, 2.2); c._cmd = { pitch: -0.35, roll: rand(-1, 1) > 0 ? 0.9 : -0.9, yaw: 0, throttle: 0.2, ab: 0, brake: 0 }; this.particles.explosion(c.p, c.v, 0.7); this.debris.throw(c.p, 14, 60, 0.45, TINT.metal, { v: c.v, trail: 0.5 }); this.bang(c.p, 0.7); if (c.type === 'wing') { this.wing = null; this.junoLost = true; this.say('OVERWATCH', 'Juno has ejected. Good chute, good chute.'); } if (by === this.player) { this.kills++; this.score += c.t.score || 0; this.killT = 1.6; this.killName = c.t.name; this.player.hp = Math.min(100, this.player.hp + 8); } } }
+    if (c.dead || (c === this.player && this.sub)) return; c.hp -= d; if (c === this.player) { this.hurt = Math.min(1, this.hurt + d * 0.035); this.shake = Math.max(this.shake, 0.25 + d * 0.02); this.audio.struck(d); }
+    if (c.hp <= 0) { if (c === this.player) this.die(); else { c.dead = true; c.dying = c.type === 'bomber' ? 3.2 : rand(0.2, 2.2); c._cmd = { pitch: -0.35, roll: rand(-1, 1) > 0 ? 0.9 : -0.9, yaw: 0, throttle: 0.2, ab: 0, brake: 0 }; this.particles.explosion(c.p, c.v, 0.7); this.debris.throw(c.p, 14, 60, 0.45, TINT.metal, { v: c.v, trail: 0.5 }); this.bang(c.p, 0.7); if (c.type === 'wing') { this.wing = null; this.junoLost = true; this.say('OVERWATCH', 'Juno has ejected. Good chute, good chute.'); } if (by === this.player) { this.kills++; this.score += c.t.score || 0; this.killT = 1.6; this.audio.kill(); this.killName = c.t.name; this.player.hp = Math.min(100, this.player.hp + 8); } } }
   }
+  /** Distance to a point and which side it is on, as heard from the camera. */
+  hear(p) { const C = this.camera, e = C.matrixWorld.elements, x = p.x - C.position.x, y = p.y - C.position.y, z = p.z - C.position.z, d = Math.hypot(x, y, z) || 1; return { d, pan: (x * e[0] + y * e[1] + z * e[2]) / d * 0.85 }; }
+  /** What the background sound needs to know. */
+  around() { const p = this.player, h = this.terrain.height(p.p.x, p.p.z), o = (this.env ||= {}); o.map = this.map; o.water = h < 0; o.agl = p.p.y - Math.max(h, 0); o.wet = !!this.sub; o.hp = p.dead ? 100 : p.hp; o.night = shared.uNight.value; o.town = clamp(1 - Math.hypot(p.p.x - CITY.x, p.p.z - CITY.z) / (this.cityObj.R + 500), 0, 1) * clamp(1 - o.agl / 900, 0, 1); const v = this.place.plume; o.fire = v ? clamp(1 - Math.hypot(p.p.x - v[0], p.p.y - v[1], p.p.z - v[2]) / 7500, 0, 1) : 0; o.sink = !p.dead && h > -14 && o.agl < 260 && p.v.y < -o.agl / 3.2; return o; }
   // ---------- hits: what breaks depends on what was struck ----------
   /** Light, sound and camera kick of a blast. */
-  bang(p, size) { const d = p.distanceTo(this.player.p); shared.uBlast.value[this.blastI++ % 3].set(p.x, p.y + 4, p.z, 13 * size); if (d < 700) this.audio.boom(d); else this.later.push([this.time + Math.min(2.5, d / 1400), () => this.audio.boom(d)]); this.shake = Math.max(this.shake, clamp(size * (1 - d / (420 * size + 300)), 0, 1)); }
+  bang(p, size, kind = 'air') { const d = p.distanceTo(this.player.p), s = this.hear(p), play = () => this.audio.boom(kind === 'self' ? 0 : s.d, size, s.pan, kind); shared.uBlast.value[this.blastI++ % 3].set(p.x, p.y + 4, p.z, 13 * size); if (d < 500) play(); else this.later.push([this.time + Math.min(3, d / 1100), play]); this.shake = Math.max(this.shake, clamp(size * (1 - d / (420 * size + 300)), 0, 1)); }
   /** First solid thing between two points; b is moved onto its surface. */
   touchPath(a, b) { const n = Math.max(1, Math.ceil(a.distanceTo(b) / 9)); for (let i = 1; i <= n; i++) { t3.copy(a).lerp(b, i / n); const o = this.cityObj.touch(t3); if (o) { b.copy(a).lerp(t3, (i - 0.4) / i); return o; } } return null; }
   chip(p, tint, dir, hard = false) { if (hard) { this.particles.burst(P.SPARK, p, 6, 42, 0.45, 0.13, 0.05); this.particles.emit(P.FLASH, p.x, p.y, p.z, 0, 0, 0, 0.09, 3, 5); } for (let i = 0; i < 3; i++) this.particles.emit(P.DUST, p.x, p.y, p.z, rand(-5, 5) - dir.x * 7, rand(3, 13), rand(-5, 5) - dir.z * 7, rand(0.7, 1.5), 0.7, rand(3, 6)); if (Math.random() < 0.35) this.debris.throw(p, 1, 16, 0.22, tint); }
   /** Warhead or wreck striking something: fireball, broken material, scorch mark and a lasting fire. */
   impact(p, o, size = 1, power = 1, dir = null, by = null) {
     const F = this.particles, D = this.debris, h = this.terrain.height(p.x, p.z), back = dir ? t2.copy(dir).negate() : null; p = p.clone();
-    if (!o && h <= 0) { F.column(p, 0.7 + 0.6 * size); F.burst(P.FLASH, p, 1, 0, 0.25, 26 * size, 40 * size); F.burst(P.FIRE, p, 12, 20, 0.7, 3, 9); this.bang(p, 0.7 * size); return; }
-    F.explosion(p, null, 1.25 * size); this.bang(p, 1.2 * size);
+    if (!o && h <= 0) { F.column(p, 0.7 + 0.6 * size); F.burst(P.FLASH, p, 1, 0, 0.25, 26 * size, 40 * size); F.burst(P.FIRE, p, 12, 20, 0.7, 3, 9); this.bang(p, 0.7 * size, 'sea'); return; }
+    F.explosion(p, null, 1.25 * size); this.bang(p, 1.2 * size, o?.ship ? 'metal' : o ? 'building' : 'ground');
     if (o?.ship) { D.throw(p, 26 * size | 0, 52, 0.9, [TINT.metal, TINT.burnt, [0.3, 0.07, 0.04]], { dir: back, trail: 0.4 }); this.burn(p, 45, 1, o.ship); this.wound(o, power, p, by); this.echo(p, 2, size); return; }
     if (o) { // building or bridge: concrete, glass and dust
       const steel = !o.b; D.throw(p, 30 * size | 0, 44, 1.5, steel ? [TINT.metal, [0.32, 0.09, 0.05]] : [TINT.concrete, TINT.concrete, TINT.brick, TINT.metal], { dir: back, trail: 0.16 }); if (!steel) D.throw(p, 26 * size | 0, 34, 0.5, TINT.glass, { dir: back }); F.burst(P.DUST, p, 26 * size | 0, 22 * size, 5, 5, 24 * size, null, 2); for (let i = 0; i < 14; i++) F.emit(P.DUST, p.x + rand(-6, 6), p.y, p.z + rand(-6, 6), rand(-4, 4), rand(-26, -8), rand(-4, 4), rand(3, 5), 3, 13); // dust pouring down the face
@@ -232,7 +239,7 @@ export class Game {
   echo(p, n, size) { for (let i = 0; i < n; i++) if (Math.random() < 0.7) this.later.push([this.time + rand(0.35, 1.6), () => { const q = p.clone().add(t1.set(rand(-9, 9), rand(-3, 5), rand(-9, 9))); this.particles.explosion(q, null, 0.45 * size); this.debris.throw(q, 8, 38, 0.6, TINT.burnt, { trail: 0.5 }); this.bang(q, 0.45 * size); }]); }
   wound(o, power, p, by) {
     if (o.ship) { if (this.life.strike(o.ship, power)) { const s = o.ship; for (let i = 0; i < (s.small ? 1 : 5); i++) this.later.push([this.time + 0.3 + i * 0.7, () => { const k = rand(-0.38, 0.38) * s.L, q = V(s.x + Math.cos(s.a) * k, 14, s.z + Math.sin(s.a) * k); if (s.small) q.y = 3; this.particles.explosion(q, null, s.small ? 0.7 : 1.7); this.debris.throw(q, 22, 60, 1, [TINT.metal, TINT.burnt], { trail: 0.4 }); this.burn(q, 40, 1.2, s); this.bang(q, s.small ? 0.7 : 1.6); }]); this.own(by, 0, 'That was a civilian ship, Kestrel. Check your targets.'); } return; }
-    if (o.b && this.cityObj.strike(o.b, power)) { const b = o.b; this.particles.skirt(t1.set(b.x, CITY.h + 3, b.z), 30, 20, 6, 24); this.bang(t1, 1.4); this.own(by, 3, 'Kestrel, that building was ours. Watch your fire.'); }
+    if (o.b && this.cityObj.strike(o.b, power)) { const b = o.b; this.particles.skirt(t1.set(b.x, CITY.h + 3, b.z), 30, 20, 6, 24); this.bang(t1, 1.4, 'building'); { const s = this.hear(t1); this.audio.collapse(s.d, s.pan); } this.own(by, 3, 'Kestrel, that building was ours. Watch your fire.'); }
   }
   own(by, cost, text) { if (by !== this.player || this.mode === 'free' || this.mode === 'menu') return; if (cost && !this.result) this.city = Math.max(5, this.city - cost); if (this.time > this.ff) { this.ff = this.time + 25; this.say('OVERWATCH', text); } }
   /** Things that carry on after the hit: collapsing towers, falling wreckage, fires, fading flashes. */
@@ -242,9 +249,9 @@ export class Game {
     this.cityObj.update(dt, (b, dt) => { const top = CITY.h + Math.max(4, b.h - b.fall), w = b.hw, n = Math.min(9, 2 + w / 5); b.acc = (b.acc || 0) + dt * 60; while (b.acc > 1) { b.acc--; for (let i = 0; i < n; i++) { const a = rand(0, 6.283), c = Math.cos(a), s = Math.sin(a), g = Math.random() < 0.6; if (g) F.emit(P.DUST, b.x + c * w, CITY.h + rand(1, 9), b.z + s * w, c * rand(8, 34), rand(1, 12), s * rand(8, 34), rand(5, 10), 7, rand(24, 52)); else F.emit(P.DUST, b.x + c * w * 0.8, rand(CITY.h, top), b.z + s * w * 0.8, c * 9, rand(-16, 2), s * 9, rand(3, 6), 5, rand(14, 30)); } if (Math.random() < 0.3 && b.fall < b.h * 0.8) this.debris.throw(t1.set(b.x + rand(-w, w) * 0.8, rand(CITY.h, top), b.z + rand(-w, w) * 0.8), 2, 22, 1.8, [TINT.concrete, TINT.metal, TINT.brick]); if (Math.random() < 0.035) { t1.set(b.x + rand(-w, w) * 0.6, rand(CITY.h + 4, top), b.z + rand(-w, w) * 0.6); F.explosion(t1, null, 0.4); this.bang(t1, 0.7); } } const d = Math.hypot(b.x - this.player.p.x, b.z - this.player.p.z); this.shake = Math.max(this.shake, clamp(0.55 - d / 1400, 0, 0.5)); });
     this.fireT = (this.fireT || 0) + dt * 60; const beats = Math.min(3, this.fireT | 0); this.fireT -= beats; this.fires = this.fires.filter((f) => { f.t -= dt; if (f.t <= 0 || (f.ship && f.ship.sink > 45)) return false; if (f.ship) { const s = f.ship, c = Math.cos(s.a), q = Math.sin(s.a); f.p.set(s.x + f.l.x * c - f.l.z * q, Math.max(1, s.p.y + f.l.y), s.z + f.l.x * q + f.l.z * c); } const k = f.s * Math.min(1, f.t / 12); for (let i = 0; i < beats; i++) { if (Math.random() < 0.42) F.emit(P.FIRE, f.p.x + rand(-6, 6) * k, f.p.y + rand(-1, 2), f.p.z + rand(-6, 6) * k, rand(-1, 3), rand(5, 13), rand(-2, 2), rand(0.7, 1.4), 3 * k, 8 * k); if (Math.random() < 0.17) F.emit(P.SMOKE, f.p.x + rand(-5, 5), f.p.y + 4, f.p.z + rand(-5, 5), rand(3, 9), rand(15, 28), rand(1, 5), 9, 6 * k, 42 * k); if (Math.random() < 0.05) F.emit(P.SPARK, f.p.x, f.p.y + 3, f.p.z, rand(-6, 9), rand(12, 30), rand(-6, 6), 1.6, 0.16, 0.05); } return true; });
   }
-  blow(c) { const heavy = c.type === 'bomber'; this.particles.explosion(c.p, c.v, heavy ? 2 : 1.25); this.debris.breakUp(c); this.debris.throw(c.p, heavy ? 44 : 24, 85, 0.6, [TINT.metal, TINT.burnt], { v: t1.copy(c.v).multiplyScalar(0.7).clone(), trail: 0.45 }); if (heavy) this.echo(c.p, 3, 1.6); this.bang(c.p, heavy ? 2 : 1.25); c.dying = 0; c.gone = true; }
-  die() { const p = this.player; if (p.dead) return; p.dead = true; p.hp = 0; this.particles.explosion(p.p, p.v, 1.6); this.debris.breakUp(p); this.debris.throw(p.p, 26, 85, 0.6, [TINT.metal, TINT.burnt], { v: t1.copy(p.v).multiplyScalar(0.6).clone(), trail: 0.5 }); this.bang(p.p, 1.6); this.shake = 1.2; p.hide(); if (this.mode === 'free') { this.respawnT = 3; return; } this.finish(false, 'Kestrel down', 'Your jet was lost over the bay.'); }
-  finish(win, title, text) { if (this.result) return; const acc = this.shots ? Math.round(this.hits / this.shots * 100) : 0; if (win) this.score += this.city * 10; this.result = { win, title, text, stats: [['Score', this.score], ['Kills', this.kills], ['Gun accuracy', acc + '%'], ['City integrity', this.city + '%'], ...(this.mode === 'endless' ? [['Wave', this.wave]] : [])] }; if (this.level) this.result.stats = [['Score', this.score], ['Kills', this.kills], ['Time', clock(this.clock)], ['Airframe', Math.max(0, Math.ceil(this.player.hp))], ...(this.level.keep ? [['City', this.city + '%']] : [])]; this.endT = win ? 4 : 3; }
+  blow(c) { const heavy = c.type === 'bomber'; this.particles.explosion(c.p, c.v, heavy ? 2 : 1.25); this.debris.breakUp(c); this.debris.throw(c.p, heavy ? 44 : 24, 85, 0.6, [TINT.metal, TINT.burnt], { v: t1.copy(c.v).multiplyScalar(0.7).clone(), trail: 0.45 }); if (heavy) this.echo(c.p, 3, 1.6); this.bang(c.p, heavy ? 2 : 1.25, c.p.y < Math.max(this.terrain.height(c.p.x, c.p.z), 0) + 40 || this.cityObj.touch(c.p, 8) ? 'crash' : 'air'); c.dying = 0; c.gone = true; }
+  die() { const p = this.player; if (p.dead) return; p.dead = true; p.hp = 0; this.particles.explosion(p.p, p.v, 1.6); this.debris.breakUp(p); this.debris.throw(p.p, 26, 85, 0.6, [TINT.metal, TINT.burnt], { v: t1.copy(p.v).multiplyScalar(0.6).clone(), trail: 0.5 }); this.bang(p.p, 1.6, 'self'); this.shake = 1.2; p.hide(); if (this.mode === 'free') { this.respawnT = 3; return; } this.finish(false, 'Kestrel down', 'Your jet was lost over the bay.'); }
+  finish(win, title, text) { if (this.result) return; if (win) this.audio.win(); else this.audio.lose(); const acc = this.shots ? Math.round(this.hits / this.shots * 100) : 0; if (win) this.score += this.city * 10; this.result = { win, title, text, stats: [['Score', this.score], ['Kills', this.kills], ['Gun accuracy', acc + '%'], ['City integrity', this.city + '%'], ...(this.mode === 'endless' ? [['Wave', this.wave]] : [])] }; if (this.level) this.result.stats = [['Score', this.score], ['Kills', this.kills], ['Time', clock(this.clock)], ['Airframe', Math.max(0, Math.ceil(this.player.hp))], ...(this.level.keep ? [['City', this.city + '%']] : [])]; this.endT = win ? 4 : 3; }
 
   collide() {
     for (const c of this.crafts) {
