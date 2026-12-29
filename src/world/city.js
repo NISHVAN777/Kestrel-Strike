@@ -24,7 +24,8 @@ vec3 pal(float h, float s){ // facade colours: limestone, brick, concrete, stucc
 void main(){
   if(vD.z>0.&&vW.y<6.6) discard;
   vec3 N=normalize(vN), V=normalize(uCam-vW); float dist=distance(uCam,vW), seed=vD.x, hue=vD.y; int k=int(vK.y+.5); float u=vK.x, y=vK.z;
-  float hr=hash12(vec2(seed*977.,3.)), hg=hash12(vec2(seed*977.,7.)); vec3 wall=pal(hue,hr), col, emis=vec3(0); int M=MAPID; if(M==5) wall=mix(wall,vec3(.58,.37,.23)*(.75+.4*hr),.72); else if(M==1) wall=mix(wall,vec3(.66,.63,.56),.45); float glass=0., rough=.85, spec=.03, ao=1.;
+  float hr=hash12(vec2(seed*977.,3.)), hg=hash12(vec2(seed*977.,7.)); vec3 wall=pal(hue,hr), col, emis=vec3(0); int M=MAPID; const vec3 WF[6]=vec3[6](vec3(.40,.07,.045),vec3(.52,.32,.06),vec3(.08,.19,.31),vec3(.62,.60,.56),vec3(.10,.23,.15),vec3(.34,.16,.08)), WH[6]=vec3[6](vec3(.60,.55,.44),vec3(.24,.14,.08),vec3(.52,.47,.38),vec3(.40,.24,.13),vec3(.58,.56,.50),vec3(.33,.30,.26)), WJ[6]=vec3[6](vec3(.66,.63,.55),vec3(.62,.42,.26),vec3(.42,.55,.50),vec3(.68,.60,.44),vec3(.36,.20,.12),vec3(.60,.50,.46));
+  if(M==4) wall=WF[int(hue*6.)]*(.8+.4*hr); else if(M==2) wall=WH[int(hue*6.)]*(.8+.4*hr); else if(M==3) wall=mix(wall*.45,vec3(.13,.12,.12),.55); else if(M==5) wall=mix(wall,vec3(.58,.37,.23)*(.75+.4*hr),.72); else if(M==1) wall=WJ[int(hue*6.)]*(.8+.35*hr); float glass=0., rough=.85, spec=.03, ao=1.;
   vec2 q2=abs(N.y)>.6?vW.xz:vec2(dot(vW.xz,vec2(N.z,-N.x)),vW.y); float grime=texture(uNoiseTex,q2/vec2(9.,47.)).r, grain=texture(uNoiseTex,q2/5.3).r;
   if(k==${K.GLASS}||k==${K.WALL}||k==${K.SHOP}){
     vec2 cell = k==${K.GLASS}?vec2(1.55+hg*.5,3.9):(k==${K.WALL}?vec2(2.7+hg*.9,3.35):vec2(4.2,5.2)); vec2 q=vec2(u,y)/cell, id=floor(q), f=fract(q), fw=fwidth(q)+1e-4; float aa=clamp(1.5-max(fw.x,fw.y)*1.7,0.,1.);
@@ -46,7 +47,7 @@ void main(){
   else if(k==${K.ROOF}){ col=mix(vec3(.115,.115,.118),vec3(.30,.285,.265),hg*.8)*(.65+.7*grime)*(.8+.4*grain); vec2 s=abs(fract(vW.xz/6.1)-.5); col*=1.-.2*smoothstep(.485,.5,max(s.x,s.y))*smoothstep(500.,100.,dist); }
   else if(k==${K.METAL}){ col=mix(vec3(.34,.36,.38),vec3(.17,.18,.20),hr)*(.8+.4*grime); rough=.45; spec=.35; }
   else if(k==${K.STONE}){ col=mix(vec3(.50,.47,.42),vec3(.36,.36,.355),hg)*(.72+.5*grime); }
-  else if(k==${K.TILE}){ vec3 c=vec3[4](vec3(.36,.13,.075),vec3(.13,.135,.15),vec3(.25,.15,.10),vec3(.17,.24,.21))[int(hg*3.99)]; float row=fract(vW.y/.32), nr=smoothstep(350.,60.,dist); col=c*(.7+.6*grime)*mix(1.,.6+.5*row,nr)*mix(1.,.8+.4*hash12(vec2(floor(q2.x/.35),floor(vW.y/.32))),nr); }
+  else if(k==${K.TILE}){ vec3 c=vec3[4](vec3(.36,.13,.075),vec3(.13,.135,.15),vec3(.25,.15,.10),vec3(.17,.24,.21))[int(hg*3.99)]; if(M==1) c=hg<.55?vec3(.06,.24,.19):vec3(.40,.15,.07); else if(M==5) c=vec3(.44,.20,.11)*(.8+.4*hg); else if(M==2) c=hg<.5?vec3(.22,.11,.07):vec3(.13,.13,.14); else if(M==3) c=vec3(.09,.085,.09); float row=fract(vW.y/.32), nr=smoothstep(350.,60.,dist); col=c*(.7+.6*grime)*mix(1.,.6+.5*row,nr)*mix(1.,.8+.4*hash12(vec2(floor(q2.x/.35),floor(vW.y/.32))),nr); }
   else if(k==${K.GREEN}){ col=mix(vec3(.045,.085,.02),vec3(.10,.13,.035),grain)*(.6+.9*grime); }
   else if(k==${K.WHITE}){ col=vec3(.66,.655,.64)*(.8+.3*grime); rough=.5; }
   else if(k==${K.BLANK}){ col=wall*(.72+.55*grime); }

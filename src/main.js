@@ -13,7 +13,8 @@ import { Foliage } from './world/foliage.js';
 import { Ocean } from './world/ocean.js';
 import { City } from './world/city.js';
 import { Life } from './world/life.js';
-import { Debris } from './fx/debris.js';
+import { Debris, setEarth } from './fx/debris.js';
+import { livery } from './aircraft/paint.js';
 import { Clouds } from './world/clouds.js';
 import { MAPS, mapOf } from './world/maps.js';
 import { Fall } from './fx/fall.js';
@@ -40,7 +41,7 @@ async function boot() {
   probe.getExtension('WEBGL_lose_context')?.loseContext();
   await tick('Starting renderer', 0.05); await Promise.all(['700 20px "Saira Extra Condensed"', '800 20px "Saira Extra Condensed"', '700 13px "B612 Mono"'].map((f) => document.fonts.load(f)));
   const pipe = new Pipeline(canvas), R = pipe.renderer; device.floatLinear = !!R.getContext().getExtension('OES_texture_float_linear'); const camera = new THREE.PerspectiveCamera(55, 1, 1.4, 120000); shared.uNearFar.value.set(camera.near, camera.far);
-  let here = mapOf(save.last?.map); const settle = (m) => { shared.uMap.value = m.id; shared.uTownR.value = m.town; shared.uSeaCol.value.set(...m.sea); shared.uAir.value.set(...m.haze); }; settle(MAPS[here]); // start where the player left off
+  let here = mapOf(save.last?.map); const settle = (m) => { shared.uMap.value = m.id; shared.uTownR.value = m.town; shared.uSeaCol.value.set(...m.sea); shared.uAir.value.set(...m.haze); shared.uMist.value.set(...m.mist); shared.uSwell.value = m.swell; shared.uCloudY.value.set(...m.cloud); shared.uCloudTint.value.set(...m.tint); shared.uDust.value.set(...m.dust); shared.uGround.value.set(...m.ground); const P = pipe.fxParams; P.lo.value.set(...m.grade[0]); P.hi.value.set(...m.grade[1]); P.sat.value = m.grade[2]; P.lens.value = m.lens; P.beam.value = m.beam; setEarth(m.dust); livery(m.paint); }; settle(MAPS[here]); // start where the player left off
   await tick('Raising mountains', 0.15); const terrain = new Terrain(R, MAPS[here]);
   await tick('Zoning the city', 0.35); const city = new City(MAPS[here]); terrain.cityMap.value = city.map; const life = city.life = new Life(terrain, MAPS[here]);
   await tick('Condensing clouds', 0.5); const clouds = new Clouds(R);
@@ -166,7 +167,7 @@ async function boot() {
     if (!paused) {
       if (game.mode !== 'menu') { if (input.hit('Escape', 'KeyP')) pause(); if (input.hit('KeyM')) { save.mute = !save.mute; audio.mute(save.mute); store(); } if (input.hit('KeyH')) hud.on = !hud.on; }
       const sdt = dt * (ended ? 0.35 : 1); shared.uTime.value += sdt; if (draw) { const t = sky.tick(sdt); if (t) { daylight(t); terrain.bakeStrip(device.lite ? 8 : 32); } } game.update(sdt, input); if (guideWait > 0) { if ((guideWait -= dt) <= 0) $('#guide').hidden = false; } else if (guideT > 0) { guideT -= dt; $('#guide-bar').style.transform = `scaleX(${Math.max(0, guideT / 10)})`; $('#guide').classList.toggle('out', guideT < 0.5); if (guideT <= 0) $('#guide').hidden = true; } const p = game.player.p; sun.target.position.copy(p); sun.position.copy(p).addScaledVector(shared.uSunDir.value, 40);
-      if ((beaconT -= sdt) < 0) { beaconT = 1.5; for (const b of city.beacons) if (!b[3]?.open && camera.position.distanceToSquared(p.set ? new THREE.Vector3(b[0], b[1], b[2]) : p) < 3.6e7) particles.emit(7, b[0], b[1], b[2], 0, 0, 0, 0.8, 9, 5); const pl = MAPS[here].plume; if (pl) for (let i = 0; i < 3; i++) { const k = Math.random(); particles.emit(0, pl[0] + (Math.random() - 0.5) * 420 + k * 500, pl[1] + k * 1100, pl[2] + (Math.random() - 0.5) * 420, 40 + 60 * k, 60, 22, 26 + Math.random() * 8, 190 + 160 * k, 620 + 520 * k); } } /* the volcano smokes */
+      if ((beaconT -= sdt) < 0) { beaconT = 1.5; for (const b of city.beacons) if (!b[3]?.open && camera.position.distanceToSquared(p.set ? new THREE.Vector3(b[0], b[1], b[2]) : p) < 3.6e7) particles.emit(7, b[0], b[1], b[2], 0, 0, 0, 0.8, 9, 5); const pl = MAPS[here].plume; if (pl) for (let i = 0; i < 3; i++) { const k = Math.random(); particles.emit(0, pl[0] + (Math.random() - 0.5) * 420 + k * 500, pl[1] + k * 1100, pl[2] + (Math.random() - 0.5) * 420, 40 + 60 * k, 60, 22, 26 + Math.random() * 8, 190 + 160 * k, 620 + 520 * k); if (Math.random() < 0.55) for (let i = 0; i < 9; i++) { const a = Math.random() * 6.28, v = 40 + Math.random() * 110; particles.emit(6, pl[0], pl[1], pl[2], Math.cos(a) * v, 150 + Math.random() * 130, Math.sin(a) * v, 16 + Math.random() * 8, 34, 14); } /* lava bombs */ } } /* the volcano smokes */
       input.end();
     } else if (input.hit('KeyP')) { input.end(); resume(); } else input.end();
     if (!draw) return;
