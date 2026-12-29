@@ -37,6 +37,7 @@
     <button data-act="endless">Endless waves</button>
     <button data-act="free">Free flight</button>
     <button data-act="controls">Controls</button>
+    <button data-act="account" id="go-account"><span id="who-label">Sign in</span> <small id="who">to save online</small></button>
   </nav>
   <div class="opts">
     <span>Light</span><div class="opt opt-time"></div>
@@ -81,6 +82,34 @@
       <ul id="lv-stars" class="goals"></ul>
       <p id="lv-best"></p>
       <nav><button class="go" id="lv-play" data-act="fly"></button><button id="lv-resume" data-act="pick" hidden></button></nav>
+    </div>
+  </div>
+</section>
+
+<section id="account" class="panel" hidden>
+  <header><button data-act="back">Back</button><h2 id="ac-title">Sign in</h2></header>
+  <p id="ac-note" role="status" aria-live="polite"></p>
+  <div id="ac-out" class="ac">
+    <div>
+      <p>Keep your levels, stars and scores on every phone and computer. Signing in is optional: guests can play everything.</p>
+      <button class="wide" data-act="google">Continue with Google</button>
+      <p class="fine">Your email address and game progress are stored with Google Firebase, only to sign you in and save your game. You can delete both here at any time.</p>
+    </div>
+    <form id="ac-form">
+      <label for="ac-email">Email</label><input id="ac-email" type="email" name="email" autocomplete="username" autocapitalize="none" spellcheck="false">
+      <label for="ac-pass">Password</label><input id="ac-pass" type="password" name="password" autocomplete="current-password">
+      <div class="row"><button type="submit" class="solid">Sign in</button><button type="button" data-act="signup">Create account</button><button type="button" class="quiet" data-act="forgot">Forgot password</button></div>
+    </form>
+  </div>
+  <div id="ac-in" class="ac one" hidden>
+    <div>
+      <p id="ac-who"></p><p id="ac-mail" class="fine"></p><p id="ac-state"></p>
+      <div class="row"><button type="button" class="solid" data-act="signout">Sign out</button><button type="button" class="quiet" id="ac-del" data-act="askdelete">Delete account</button></div>
+      <div id="ac-sure" hidden>
+        <p>This deletes your login and your online progress for good. It cannot be undone.</p>
+        <input id="ac-pass2" type="password" autocomplete="current-password" placeholder="Your password" aria-label="Your password">
+        <div class="row"><button type="button" class="solid" data-act="erase">Delete for good</button><button type="button" data-act="keepit">Keep my account</button></div>
+      </div>
     </div>
   </div>
 </section>

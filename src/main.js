@@ -23,11 +23,12 @@ import { HUD } from './game/hud.js';
 import { Input } from './game/input.js';
 import { Touch } from './game/touch.js';
 import { Audio } from './game/audio.js';
+import { Account, explain, clean, merge as mergeProgress } from './core/account.js';
 
 const $ = (s) => document.querySelector(s), canvas = $('#view');
 const save = (() => { try { const s = JSON.parse(localStorage.getItem('kestrel') || '{}'); return s && typeof s === 'object' && !Array.isArray(s) ? s : {}; } catch { return {}; } })();
 /** Levels won in another tab since this one loaded are kept, never overwritten. */
-const merge = () => { const o = JSON.parse(localStorage.getItem('kestrel') || '{}')?.lv; if (o && typeof o === 'object' && save.lv) for (const n in o) { const e = save.lv[n] ||= { s: 0, b: 0 }; e.s |= o[n].s; e.b = Math.max(e.b, o[n].b || 0); } };
+const merge = () => { const d = JSON.parse(localStorage.getItem('kestrel') || '{}'), o = d?.owner === save.owner ? d?.lv : null; if (o && typeof o === 'object' && save.lv) for (const n in o) { const e = save.lv[n] ||= { s: 0, b: 0 }; e.s |= o[n].s; e.b = Math.max(e.b, o[n].b || 0); } };
 const store = () => { try { merge(); } catch { /* unreadable: replaced below */ } try { localStorage.setItem('kestrel', JSON.stringify(save)); } catch { /* storage may be blocked */ } };
 const tick = (label, f) => { $('#load-bar').style.transform = `scaleX(${f})`; $('#load-text').textContent = label; return new Promise((r) => setTimeout(r, 20)); };
 
@@ -66,15 +67,16 @@ async function boot() {
   const menu = () => { input.unlock(); paused = ended = false; guideT = 0; $('#guide').hidden = true; game.toMenu(); audio.ctx?.resume(); front(); show('menu'); };
 
   // ---------- progress: kept in this browser ----------
+  const accountActs = {};
   const lv = save.lv = save.lv && typeof save.lv === 'object' ? save.lv : {}; let booked = false; // lv[n] = { s: stars won, one bit each; b: best score }
   const cleared = () => { let n = 0; while (n < COUNT && lv[n + 1]) n++; return n; }, open = () => Math.min(COUNT, cleared() + 1), count = (s) => (s & 1) + (s >> 1 & 1) + (s >> 2 & 1), total = () => Object.values(lv).reduce((a, e) => a + count(e.s), 0);
   const lastGame = () => { const l = save.last; if (!l) return null; if (l.mode === 'level') return l.level >= 1 && l.level <= open() ? l : null; return ['mission', 'endless', 'free'].includes(l.mode) ? l : null; };
-  game.onSave = (s) => { s.hour = sky.hour; save.last = s; store(); };
+  game.onSave = (s) => { s.hour = sky.hour; save.last = s; save.at = Date.now(); store(); account?.touch(); };
   /** Write the result down at once, so closing the page on the results screen loses nothing. */
   const book = (r) => {
     booked = true; const g = game.level; if (g) { if (r.win) delete save.fail; else save.fail = { n: g.n, c: save.fail?.n === g.n ? save.fail.c + 1 : 1 }; if (r.win) { const e = lv[g.n] || { s: 0, b: 0 }; r.fresh = game.score > e.b; e.s |= game.stars.reduce((a, on, i) => a | (on ? 1 << i : 0), 0); e.b = Math.max(e.b, game.score); lv[g.n] = e; } save.last = { mode: 'level', level: r.win ? Math.min(COUNT, g.n + 1) : g.n }; }
     else { save.best = Math.max(save.best || 0, game.score); if (r.win || game.mode === 'endless') delete save.last; } // a lost mission can be picked up from its last stage
-    store();
+    save.at = Date.now(); store(); account?.touch(true);
   };
   const front = () => {
     const l = lastGame(), n = l?.level || 1, where = !l ? 'Level 1: ' + level(1).name : l.mode === 'level' ? `Level ${n}: ${level(n).name}` + (l.wave ? `, wave ${l.wave + 1}` : l.gate ? `, ring ${l.gate + 1}` : '') : l.mode === 'mission' ? `Story: ${STORY[l.node]?.title || 'First contact'}` : l.mode === 'endless' ? `Endless, wave ${l.wave || 1}` : 'Free flight';
@@ -91,9 +93,38 @@ async function boot() {
   const levels = () => { if (game.mode !== 'menu') menu(); const l = lastGame(); picked = l?.mode === 'level' ? l.level : open(); page = (picked - 1) / SPAN | 0; drawLevels(); show('levels'); };
   const turn = (d) => { page = Math.min(CHAPTERS.length - 1, Math.max(0, page + d)); const a = page * SPAN + 1; if (a <= open()) picked = Math.min(open(), a + SPAN - 1); drawLevels(); };
   $('#lv-grid').addEventListener('click', (e) => { const b = e.target.closest('[data-level]'); if (!b) return; picked = +b.dataset.level; drawLevels(); $(`[data-level="${picked}"]`).focus({ preventScroll: true }); });
-  addEventListener('keydown', (e) => { if (e.code === 'Escape' && !$('#levels').hidden) show('menu'); }); addEventListener('pagehide', () => { if (game.mode === 'free') game.checkpoint(); });
+  addEventListener('keydown', (e) => { if (e.code === 'Escape' && (!$('#levels').hidden || !$('#account').hidden)) { front(); show('menu'); } }); addEventListener('pagehide', () => { if (game.mode === 'free') game.checkpoint(); });
+
+  // ---------- optional account: the same progress on every device ----------
+  let account = null; const put = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* storage may be blocked */ } }, read = (k) => { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } };
+  const shelf = {
+    get owner() { return save.owner; }, get: () => ({ lv, best: save.best, last: save.last, at: save.at }),
+    set(p) { for (const n in lv) delete lv[n]; Object.assign(lv, p.lv); save.best = p.best; if (game.mode === 'menu') { if (p.last) save.last = p.last; else delete save.last; save.at = p.at; } store(); this.refresh(); },
+    keep(uid) { if (uid) save.owner = uid; else delete save.owner; put('kestrel', save); },
+    wipe() { for (const n in lv) delete lv[n]; for (const k of ['best', 'last', 'at', 'fail', 'owner']) delete save[k]; put('kestrel', save); this.refresh(); },
+    stash(uid) { put('kestrel:' + uid, this.get()); }, unstash(uid) { const p = read('kestrel:' + uid); if (!p) return; this.set(mergeProgress(this.get(), p)); try { localStorage.removeItem('kestrel:' + uid); } catch { /* storage may be blocked */ } },
+    reload() { const d = read('kestrel'); if (d && save.owner && d.owner !== save.owner) { for (const n in lv) delete lv[n]; Object.assign(lv, clean(d).lv); for (const k of ['best', 'last', 'at', 'fail', 'owner']) if (d[k] === undefined) delete save[k]; else save[k] = d[k]; this.refresh(); } }, // signed out in another tab
+    refresh() { front(); if (!$('#levels').hidden) { picked = Math.min(picked, open()); page = (picked - 1) / SPAN | 0; drawLevels(); } },
+  };
+  let asking = false; const note = (t, good) => { $('#ac-note').textContent = t || ''; $('#ac-note').classList.toggle('good', !!good); };
+  const drawAccount = () => {
+    const u = account?.user, who = u ? u.displayName || u.email || 'Signed in' : ''; $('#who-label').textContent = u ? 'Account' : 'Sign in'; $('#who').textContent = u ? who : 'to save online'; $('#ac-title').textContent = u ? 'Account' : 'Sign in'; $('#ac-out').hidden = !!u; $('#ac-in').hidden = !u;
+    if (u) { $('#ac-who').textContent = who; $('#ac-mail').textContent = u.email && u.email !== who ? u.email : ''; $('#ac-state').textContent = { saved: 'Your progress is saved online.', saving: 'Saving online...', offline: 'Not saved online yet. The game will try again by itself.' }[account.state] || ''; } $('#ac-pass2').hidden = !u || account.google; $('#ac-sure').hidden = !asking; $('#ac-del').hidden = asking;
+  };
+  /** Run one account action: buttons rest while it works, and any problem is explained in plain words. */
+  const attempt = async (f, done) => { note('One moment...'); const b = document.querySelectorAll('#account button:not([data-act="back"])'); b.forEach((e) => { e.disabled = true; }); try { const r = await f(); note(done || '', true); return r; } catch (e) { note(explain(e)); if (!e?.code) console.error(e); return null; } finally { b.forEach((e) => { e.disabled = false; }); drawAccount(); } };
+  const mail = () => $('#ac-email').value, word = () => $('#ac-pass').value, signedIn = (r) => { if (r) { $('#ac-pass').value = ''; note('You are signed in. Your progress now follows you.', true); } }; let sure = false;
+  $('#ac-form').addEventListener('submit', (e) => { e.preventDefault(); attempt(() => account.signIn(mail(), word())).then(signedIn); });
+  Object.assign(accountActs, {
+    account: () => { asking = sure = false; note(''); drawAccount(); show('account'); }, google: () => attempt(() => account.withGoogle()).then(signedIn), signup: () => attempt(() => account.create(mail(), word())).then(signedIn),
+    forgot: () => attempt(() => account.reset(mail()), 'If that email has an account, a reset link is on its way. Check the spam folder too.'),
+    signout: async () => { const left = await attempt(() => account.leave(sure)); if (left) { sure = false; note('You are signed out. This device now plays as a guest.', true); } else if (left === false) { sure = true; note('Your latest progress is not online yet. Tap Sign out again to leave anyway: it stays on this device for you.'); } },
+    askdelete: () => { asking = true; note(''); drawAccount(); }, keepit: () => { asking = false; $('#ac-pass2').value = ''; drawAccount(); },
+    erase: async () => { if (await attempt(async () => { await account.remove($('#ac-pass2').value); return true; })) { asking = false; $('#ac-pass2').value = ''; drawAccount(); note('Your account and online progress are deleted. This device keeps its copy.', true); } },
+  });
+  try { account = new Account(shelf, drawAccount); } catch (e) { console.warn('Accounts unavailable:', e); $('#go-account').hidden = true; } drawAccount();
   input.onUnlock = pause; document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });
-  const act = { mission: () => play('mission'), endless: () => play('endless'), free: () => play('free'), resume, menu, restart: () => play(game.mode, game.level ? { level: game.level.n } : null), levels, back: () => { front(); show('menu'); }, go: () => { const l = lastGame() || { mode: 'level', level: 1 }; play(l.mode, l); }, fly: () => play('level', { level: picked }), pick: () => play('level', lastGame()), next: () => play('level', { level: game.level.n + 1 }), prev: () => turn(-1), forward: () => turn(1), controls: () => { const c = $('#controls'); c.hidden = !c.hidden; if (!c.hidden) c.scrollIntoView({ block: 'nearest' }); }, continue: () => play('endless') };
+  const act = { ...accountActs, mission: () => play('mission'), endless: () => play('endless'), free: () => play('free'), resume, menu, restart: () => play(game.mode, game.level ? { level: game.level.n } : null), levels, back: () => { front(); show('menu'); }, go: () => { const l = lastGame() || { mode: 'level', level: 1 }; play(l.mode, l); }, fly: () => play('level', { level: picked }), pick: () => play('level', lastGame()), next: () => play('level', { level: game.level.n + 1 }), prev: () => turn(-1), forward: () => turn(1), controls: () => { const c = $('#controls'); c.hidden = !c.hidden; if (!c.hidden) c.scrollIntoView({ block: 'nearest' }); }, continue: () => play('endless') };
   document.addEventListener('click', (e) => { const b = e.target.closest('[data-act]'); if (b) { act[b.dataset.act]?.(); return; } const c = e.target.closest('[data-choice]'); if (c) game.choose(+c.dataset.choice); });
   const choices = (el, map, get, set) => { el.innerHTML = Object.entries(map).map(([k, o]) => `<button type="button" data-k="${k}">${o.name}</button>`).join(''); const mark = () => el.querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', b.dataset.k === get())); el.onclick = (e) => { const b = e.target.closest('button'); if (b) { set(b.dataset.k); mark(); } }; mark(); };
   document.querySelectorAll('.opt-time').forEach((el) => choices(el, TIMES, () => save.light, setTime)); document.querySelectorAll('.opt-quality').forEach((el) => choices(el, QUALITY, () => save.quality, setQuality));
@@ -130,7 +161,7 @@ async function boot() {
   const h0 = new THREE.Vector3(), h1 = new THREE.Vector3(), heatHaze = (under) => { const p = game.player, hz = pipe.fxParams.haze.value, K = pipe.fxParams.hazeK.value, d = camera.position.distanceTo(p.p); if (under || p.dead || d > 260 || game.view === 1) { K.y = 0; return; } h0.copy(p.p).addScaledVector(p.fwd, -9.5); h1.copy(p.p).addScaledVector(p.fwd, -26); h0.applyMatrix4(camera.matrixWorldInverse); h1.applyMatrix4(camera.matrixWorldInverse); if (h0.z > -3) { K.y = 0; return; } if (h1.z > -2.5) h1.lerp(h0, (h1.z + 2.5) / (h1.z - h0.z)); const r = 1.7 / (-h0.z * 2 * Math.tan(camera.getEffectiveFOV() * Math.PI / 360)); h0.applyMatrix4(camera.projectionMatrix); h1.applyMatrix4(camera.projectionMatrix); hz.set(h0.x / 2 + 0.5, h0.y / 2 + 0.5, h1.x / 2 + 0.5, h1.y / 2 + 0.5); K.set(r, 0.25 + 0.35 * p.throttle + 0.7 * p.ab); };
   const loop = (now) => { requestAnimationFrame(loop); const raw = (now - last) / 1000; if (device.lite && raw < 0.0105) return; /* 120 Hz phones: 60 is plenty, and they stay cool */ last = now; const dt = Math.min(raw, 0.05); if (raw < 0.5) { fps += (1 / Math.max(raw, 0.001) - fps) * 0.05; pipe.adapt(raw); } if (!window.__hold) step(dt); };
   front(); await tick('Compiling shaders', 0.9); step(0.016); step(0.016); await tick('Ready', 1);
-  if (import.meta.env.DEV || location.hash === '#debug') window.__game = { game, pipe, camera, shared, step, input, touch, terrain, clouds, ocean, sky, life, debris, setTime, setQuality, play, show, fps: () => fps, THREE };
+  if (import.meta.env.DEV || location.hash.startsWith('#debug')) window.__game = { game, pipe, camera, shared, step, input, touch, terrain, clouds, ocean, sky, life, debris, setTime, setQuality, play, show, fps: () => fps, THREE };
   $('#loading').classList.add('done'); setTimeout(() => $('#loading').remove(), 900); show('menu'); last = performance.now(); requestAnimationFrame(loop);
 }
 boot().catch((e) => { console.error(e); $('#load-text').textContent = e.message; $('#loading').classList.add('failed'); });

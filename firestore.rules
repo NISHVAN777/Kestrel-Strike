@@ -1,0 +1,15 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // One document per player, readable and writable by that player only.
+    match /players/{uid} {
+      function mine() { return request.auth != null && request.auth.uid == uid; }
+      allow get, delete: if mine();
+      allow create, update: if mine()
+        && request.resource.data.keys().hasOnly(['save', 'updated'])
+        && request.resource.data.save is string
+        && request.resource.data.save.size() < 20000
+        && request.resource.data.updated == request.time;
+    }
+  }
+}
