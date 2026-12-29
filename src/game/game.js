@@ -4,22 +4,27 @@ import { P } from '../fx/particles.js';
 import { TINT } from '../fx/debris.js';
 import { missileMesh } from '../aircraft/model.js';
 import { STORY, ending } from './story.js';
-import { startLevel, tickLevel, clock } from './levels.js';
+import { startLevel, tickLevel, clock, level, arena } from './levels.js';
 import { CITY } from '../core/glsl.js';
 import { clamp, lerp, smooth, shared } from '../core/gfx.js';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), rand = (a, b) => a + Math.random() * (b - a);
-const t1 = V(), t2 = V(), t3 = V(), Y = V(0, 1, 0), qa = new THREE.Quaternion(), DOWNTOWN = V(60, 0, 80);
+const t1 = V(), t2 = V(), t3 = V(), Y = V(0, 1, 0), qa = new THREE.Quaternion(), DOWNTOWN = V(60, 0, 80); // follows the town of the current map
 export const MAX_MSL = 6, AIR = 5; // seconds of air per sea dive
 const EVEN = { dmg: 1, aim: 1, msl: 1, cap: 2 }; // enemy skill outside the levels
 const DEEP = -14; // sea floor must be at least this low to dive
 
 export class Game {
-  constructor(world) {
-    Object.assign(this, world); this.crafts = []; this.bullets = []; this.missiles = []; this.pool = { bandit: [], dart: [], hammer: [], ace: [], bomber: [], wing: [] };
+  constructor(world, id, map) {
+    Object.assign(this, world); this.setMap(id, map); this.crafts = []; this.bullets = []; this.missiles = []; this.pool = { bandit: [], dart: [], hammer: [], ace: [], bomber: [], wing: [] };
     this.player = new Craft('player', this, true); this.cmd = { pitch: 0, roll: 0, yaw: 0, throttle: 0.6, ab: 0, brake: 0 };
     this.aim = V(0, 0, -1); this.camDir = V(0, 0, -1); this.camUp = V(0, 1, 0); this.view = 0; this.shake = 0; this.mode = 'menu'; this.time = 0; this.radio = []; this.reset(); this.toMenu();
   }
+
+  /** Settle into a map: its id, where flights begin, and where its town is. */
+  setMap(id, map) { this.map = id; this.place = map; DOWNTOWN.set(this.cityObj.down.x, 0, this.cityObj.down.z); }
+  /** A height at (x, z) that also clears the first few kilometres ahead. */
+  clearance(x, z, deg, y) { const a = deg / 57.3; for (let d = 0; d <= 3200; d += 160) for (const s of [-1, 0, 1]) y = Math.max(y, this.terrain.height(x + Math.sin(a) * d + Math.cos(a) * s * 120, z - Math.cos(a) * d + Math.sin(a) * s * 120) + 220 - d * 0.03); return y; }
 
   // ---------- flow ----------
   reset() {
@@ -28,18 +33,18 @@ export class Game {
     Object.assign(this, { heat: 0, over: false, msl: MAX_MSL, reload: 0, flares: 24, lockT: 0, target: null, gunT: 0, score: 0, kills: 0, city: 100, wave: 0, node: null, choice: null, queue: [], waveOn: false, delay: 0, state: 'fly', hurt: 0, hitT: 0, killT: 0, endT: 0, result: null, trackers: 0, bounds: 0, lines: [], wing: null, supersonic: false, shots: 0, hits: 0, sub: null, air: AIR, unseen: 0, grace: 0, wetCam: 0, drip: 0, dives: 0, lastSeen: null, level: null, tune: EVEN, stats: null, face: 0, clock: 0, gate: null, gatePrev: undefined, course: null, juno: null, junoLost: false, noMsl: false, stars: null, sub2: '' });
     this.debris.clear(); this.cityObj.reset(); this.blastI = 0; this.ff = 0; shared.uBlast.value.forEach((b) => { b.w = 0; }); this.later = []; this.fires = []; this.radio.length = 0; this.player.model.stores.forEach((s) => { s.visible = true; });
   }
-  toMenu() { this.mode = 'menu'; this.reset(); this.player.speed = 230; this.player.place(V(-1500, 330, 3100), V(0.42, 0.03, -1).normalize()); this.wp = 0; }
+  toMenu() { this.mode = 'menu'; this.reset(); this.player.speed = 230; this.player.place(V(-1500, this.clearance(-1500, 3100, 23, 330), 3100), V(0.42, 0.03, -1).normalize()); this.wp = 0; }
   /** Start flying. `from` is a saved checkpoint of the same mode, or { level } for a fresh level. */
   begin(mode, from = null) {
-    this.reset(); this.mode = mode; this.player.speed = 250; this.player.place(V(-700, 520, 4300), V(0.12, 0.02, -1).normalize()); this.aim.copy(this.player.fwd); this.camDir.copy(this.aim); this.camUp.copy(Y); this.view = 0;
+    this.reset(); this.mode = mode; this.player.speed = 250; { const [x, z, deg, y] = this.place.start, a = deg / 57.3; this.player.place(V(x, this.clearance(x, z, deg, y), z), V(Math.sin(a), 0.02, -Math.cos(a)).normalize()); } this.aim.copy(this.player.fwd); this.camDir.copy(this.aim); this.camUp.copy(Y); this.view = 0;
     const back = from && from.score !== undefined ? from : null; if (back) { for (const k of ['score', 'kills', 'city', 'shots', 'hits', 'flares']) if (Number.isFinite(back[k])) this[k] = back[k]; if (Number.isFinite(back.hp)) this.player.hp = clamp(back.hp, 50, 100); }
-    if (mode === 'level') { startLevel(this, from?.level || 1, back); this.aim.copy(this.player.fwd); this.camDir.copy(this.aim); if (!back) this.checkpoint(); return; }
+    if (mode === 'level') { startLevel(this, from?.arena ? arena(from.arena, this.map, this.place) : level(from?.level || 1), back); this.aim.copy(this.player.fwd); this.camDir.copy(this.aim); if (!back) this.checkpoint(); return; }
     if (back?.p && mode === 'free') { this.player.place(V(...back.p), V(...back.d).normalize()); this.aim.copy(this.player.fwd); this.camDir.copy(this.aim); }
     if (mode === 'mission') this.enter(STORY[back?.node] ? back.node : 'start'); else if (mode === 'endless') { this.say('OVERWATCH', 'Weapons free, Kestrel One. They will keep coming until you stop them.'); if (back) this.wave = Math.max(0, back.wave - 1); this.nextWave(); } else this.say('OVERWATCH', 'The airspace is clear. Enjoy the view, Kestrel One.');
   }
   /** Everything needed to carry on from this moment's stage. Fighters in the air are not kept: the stage starts again. */
-  snapshot() { const p = this.player, r = Math.round, s = { mode: this.mode, score: this.score, kills: this.kills, city: this.city, shots: this.shots, hits: this.hits, flares: this.flares, hp: r(p.hp) }; if (this.mode === 'level') Object.assign(s, { level: this.level.n, wave: this.wave, gate: this.gateI, clock: r(this.clock), juno: this.juno ? r(this.juno.hp) : 0 }); else if (this.mode === 'endless') s.wave = this.wave; else if (this.mode === 'mission') s.node = this.nodeId; else Object.assign(s, { p: [r(p.p.x), r(Math.max(p.p.y, this.terrain.height(p.p.x, p.p.z), 0) + 60), r(p.p.z)], d: [p.fwd.x, 0.05, p.fwd.z] }); return s; }
-  checkpoint() { if (!this.result && !this.player.dead && this.mode !== 'menu') this.onSave?.(this.snapshot()); }
+  snapshot() { const p = this.player, r = Math.round, s = { mode: this.mode, map: this.map, score: this.score, kills: this.kills, city: this.city, shots: this.shots, hits: this.hits, flares: this.flares, hp: r(p.hp) }; if (this.mode === 'level') Object.assign(s, { level: this.level.n, wave: this.wave, gate: this.gateI, clock: r(this.clock), juno: this.juno ? r(this.juno.hp) : 0 }); else if (this.mode === 'endless') s.wave = this.wave; else if (this.mode === 'mission') s.node = this.nodeId; else Object.assign(s, { p: [r(p.p.x), r(Math.max(p.p.y, this.terrain.height(p.p.x, p.p.z), 0) + 60), r(p.p.z)], d: [p.fwd.x, 0.05, p.fwd.z] }); return s; }
+  checkpoint() { if (!this.result && !this.player.dead && this.mode !== 'menu' && !this.level?.custom) this.onSave?.(this.snapshot()); }
   enter(id) {
     const n = STORY[id]; this.node = n; this.nodeId = id; this.waveOn = false; this.delay = 5; this.title = n.title; this.titleT = 5; n.lines?.forEach((l) => this.say(...l)); if (n.set) Object.assign(this, n.set);
     if (n.heal) { this.player.hp = 100; this.msl = MAX_MSL; }
@@ -149,7 +154,7 @@ export class Game {
 
   // ---------- AI ----------
   avoid(c, dir, clear) {
-    const look = c.speed * 3.2; let up = 0; for (const k of [0.35, 0.7, 1.1]) { t2.copy(c.p).addScaledVector(c.fwd, look * k); const h = Math.max(this.terrain.height(t2.x, t2.z), 0) + clear + (Math.hypot(t2.x - CITY.x, t2.z - CITY.z) < 1900 && this.mode !== 'menu' ? 320 : 0); up = Math.max(up, (h - t2.y) / (look * k)); }
+    const look = c.speed * 3.2; let up = 0; for (const k of [0.35, 0.7, 1.1]) { t2.copy(c.p).addScaledVector(c.fwd, look * k); const h = Math.max(this.terrain.height(t2.x, t2.z), 0) + clear + (Math.hypot(t2.x - CITY.x, t2.z - CITY.z) < this.cityObj.R + 50 && this.mode !== 'menu' ? 320 : 0); up = Math.max(up, (h - t2.y) / (look * k)); }
     if (up > 0) dir.y = Math.max(dir.y, Math.min(0.95, up * 1.6 + 0.12)); return dir.normalize();
   }
   think(c, dt) {

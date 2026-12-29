@@ -65,33 +65,42 @@ const BIRDS = {
 const CARMAX = 3500, FAR = 1300;
 /** Everything that moves by itself: shipping, road traffic and sea birds. */
 export class Life {
-  constructor(terrain) { this.terrain = terrain; this.scene = new THREE.Group(); this.ships = []; this.build(); this.traffic(); this.gulls(); this.reset(); }
+  constructor(terrain, map) { this.terrain = terrain; this.map = map; this.scene = new THREE.Group(); this.ships = []; this.build(); this.traffic(); this.gulls(); this.settle(); this.reset(); }
+  /** Move in after a change of map: new roads for the cars, open water for every ship that fits. */
+  change(map) { this.map = map; this.roads(); this.settle(); this.reset(); }
+  settle() {
+    const R = rng(5 + this.map.id); this.birds.visible = this.map.id !== 3; for (const s of this.ships) { s.off = true; s.sink = 0; }
+    for (const s of this.ships) for (let i = 0; i < 90; i++) { const at = i ? [(R() - 0.5) * 13000, -1500 + R() * 9500, R() * 6.28] : s.first; [s.x, s.z] = at; if (this.blocked(s, 0, 0) || (!s.small && [0, 1.6, 3.1, 4.7].filter((k) => this.blocked(s, at[2] + k, 380)).length > 1)) continue; s.home = at; s.off = false; break; }
+  }
 
   build() {
     const R = rng(9), geo = {}; for (const [k, f] of Object.entries(FLEET)) { const kit = new Kit(), m = f(kit, R); geo[k] = { m, g: kit.geometry() }; }
     for (const [kind, x, z, a] of [['container', -900, 2500, 0.5], ['cruise', 2100, 1900, 2.2], ['freighter', -3300, 1700, 1.1], ['tanker', 3300, 4300, 0.1], ['container', 900, 5200, 2.8], ['yacht', 500, 2150, 0.3], ['yacht', -1500, 3300, 4], ['yacht', 2450, 1000, 1.6]]) {
-      const { m, g } = geo[kind], u = { uHull: { value: new THREE.Vector3(...m.color) }, uSoot: { value: 0 } }, mesh = new THREE.Mesh(g, material({ vert: SHIP_VERT, frag: SHIP_FRAG, uniforms: u })); mesh.rotation.order = 'YXZ'; this.scene.add(mesh); this.ships.push({ ...m, kind, mesh, u, max: m.hp, home: [x, z, a], p: mesh.position, phase: R() * 6 });
+      const { m, g } = geo[kind], u = { uHull: { value: new THREE.Vector3(...m.color) }, uSoot: { value: 0 } }, mesh = new THREE.Mesh(g, material({ vert: SHIP_VERT, frag: SHIP_FRAG, uniforms: u })); mesh.rotation.order = 'YXZ'; this.scene.add(mesh); this.ships.push({ ...m, kind, mesh, u, max: m.hp, home: [x, z, a], first: [x, z, a], p: mesh.position, phase: R() * 6 });
     }
   }
-  reset() { for (const s of this.ships) { [s.x, s.z, s.a] = s.home; s.hp = s.max; s.sink = 0; s.turn = 0; s.v = s.speed; s.u.uSoot.value = 0; s.mesh.visible = true; } this.update(0); }
-  blocked(s, a, d) { const x = s.x + Math.cos(a) * d, z = s.z + Math.sin(a) * d; return this.terrain.height(x, z) > (s.small ? -9 : -16) || Math.hypot(x - CITY.x, z - CITY.z) < 1930 + s.L * 0.6 || Math.max(Math.abs(x), Math.abs(z)) > 9000 || (Math.abs(z + 500) < 160 && x > 1500 && x < 3800) || this.ships.some((o) => o !== s && o.sink < 40 && Math.hypot(o.x - x, o.z - z) < (o.L + s.L) * 0.75); }
+  reset() { for (const s of this.ships) { [s.x, s.z, s.a] = s.home; s.hp = s.max; s.sink = 0; s.turn = 0; s.v = s.speed; s.u.uSoot.value = 0; s.mesh.visible = !s.off; } this.update(0); }
+  blocked(s, a, d) { const x = s.x + Math.cos(a) * d, z = s.z + Math.sin(a) * d; return this.terrain.height(x, z) > (s.small ? -9 : -16) || Math.hypot(x - CITY.x, z - CITY.z) < this.map.town + 80 + s.L * 0.6 || Math.max(Math.abs(x), Math.abs(z)) > 9000 || (this.map.bridge && Math.abs(z + 500) < 160 && x > 1500 && x < 3800) || this.ships.some((o) => o !== s && !o.off && o.sink < 40 && Math.hypot(o.x - x, o.z - z) < (o.L + s.L) * 0.75); }
   update(dt) {
     const t = shared.uTime.value; this.ships.forEach((s, i) => {
-      if (s.sink > 60) { s.mesh.visible = false; shared.uShips.value[i].w = 0; return; }
+      if (s.off || s.sink > 60) { s.mesh.visible = false; shared.uShips.value[i].w = 0; return; }
       const look = s.small ? 90 : 420; if (dt && !s.sink && (s.scan = (s.scan || 0) - dt) < 0) { s.scan = 0.4; s.want = 0; if (this.blocked(s, s.a, look) || this.blocked(s, s.a, look * 0.55)) { for (const k of [0.3, 0.6, 1, 1.5, 2.2, 3.1]) { if (!this.blocked(s, s.a + k, look)) { s.want = 1; break; } if (!this.blocked(s, s.a - k, look)) { s.want = -1; break; } } s.want ||= 1; } }
       s.turn += ((s.want || 0) * (s.small ? 0.16 : 0.045) - s.turn) * Math.min(1, dt * 0.6); if (s.sink) { s.v *= Math.exp(-dt * 0.12); s.sink += dt; } s.a += s.turn * dt * (s.v / s.speed); s.x += Math.cos(s.a) * s.v * dt; s.z += Math.sin(s.a) * s.v * dt;
       const k = s.small ? 3 : 1, dn = smooth(3, 60, s.sink), m = s.mesh; m.position.set(s.x, Math.sin(t * 0.55 * k + s.phase) * (s.small ? 0.35 : 0.5) - dn * (s.L * 0.3 + 40), s.z); m.rotation.set(Math.sin(t * 0.42 * k + s.phase * 2) * (s.small ? 0.07 : 0.013) + s.turn * 0.5 + dn * 0.45 + (s.small ? 0.16 : 0), -s.a, Math.sin(t * 0.5 * k + s.phase) * (s.small ? 0.045 : 0.007) + dn * 0.32);
       s.u.uSoot.value += (1 - s.hp / s.max - s.u.uSoot.value) * Math.min(1, dt * 1.5); shared.uShips.value[i].set(s.x, s.z, s.a, dn > 0.5 ? 0 : s.L * (s.v / s.speed));
     });
   }
-  shipAt(p, r = 0) { if (p.y > 62) return null; for (const s of this.ships) { if (s.sink > 14) continue; const dx = p.x - s.x, dz = p.z - s.z; if (Math.abs(dx) > s.L || Math.abs(dz) > s.L) continue; const c = Math.cos(s.a), q = Math.sin(s.a), l = dx * c + dz * q, w = dz * c - dx * q; if (Math.abs(w) < s.W / 2 + r && s.tops.some(([a, b, y]) => l > a * s.L - r && l < b * s.L + r && p.y < y + r)) return s; } return null; }
+  shipAt(p, r = 0) { if (p.y > 62) return null; for (const s of this.ships) { if (s.off || s.sink > 14) continue; const dx = p.x - s.x, dz = p.z - s.z; if (Math.abs(dx) > s.L || Math.abs(dz) > s.L) continue; const c = Math.cos(s.a), q = Math.sin(s.a), l = dx * c + dz * q, w = dz * c - dx * q; if (Math.abs(w) < s.W / 2 + r && s.tops.some(([a, b, y]) => l > a * s.L - r && l < b * s.L + r && p.y < y + r)) return s; } return null; }
   /** Damage a ship; true when this blow sinks it. */
   strike(s, power) { if (s.sink) return false; s.hp = Math.max(0, s.hp - power); if (s.hp > 0) return false; s.sink = 0.01; return true; }
 
   traffic() {
     const k = new Kit(), body = move(chamfer(4.4, 1.8, 0.35), 0, 0); k.wall(body, 0.28, body, 0.85, 0); k.cap(body, 0.85, 0); const a = move(rect(2.5, 1.66), -0.2, 0), b = move(rect(1.7, 1.4), -0.25, 0); k.wall(a, 0.85, b, 1.42, 1).cap(b, 1.42, 0); for (const x of [-1.35, 1.35]) k.box(x, 0, 0, 0.66, 0.6, 1.84, 2); for (const z of [-0.62, 0.62]) { k.box(2.18, 0.52, z, 0.14, 0.2, 0.4, 3); k.box(-2.18, 0.56, z, 0.14, 0.18, 0.4, 4); }
-    const R = rng(31), out = []; for (let i = -17; i <= 17; i++) for (let ax = 0; ax < 2; ax++) { const c = i * CITY.block, L = Math.sqrt(1720 ** 2 - c * c), busy = 0.07 + 0.17 * Math.exp(-((i / 7) ** 2)); for (const dir of [0, 2]) for (const lane of [2.4, 6.7]) for (let s = -L; s < L - 10; s += 11) if (R() < busy) out.push({ c, s: s + R() * 3, L, q: ax + dir, lane, seed: R(), v: 10.5 + 4.5 * ((c * 0.37 + dir * 1.7 + lane * 3.1 + ax * 0.6) % 1 + 1) % 1 }); }
-    const g = new THREE.InstancedBufferGeometry(), q = k.geometry(); for (const n of ['position', 'normal', 'aK']) g.setAttribute(n, q.attributes[n]); this.cars = out; this.carA = new THREE.InstancedBufferAttribute(new Float32Array(CARMAX * 4), 4).setUsage(THREE.DynamicDrawUsage); g.setAttribute('iCar', this.carA); g.boundingSphere = new THREE.Sphere(new THREE.Vector3(CITY.x, 8, CITY.z), 1800); this.carMesh = new THREE.Mesh(g, material(CARS)); this.scene.add(this.carMesh);
+    const g = new THREE.InstancedBufferGeometry(), q = k.geometry(); for (const n of ['position', 'normal', 'aK']) g.setAttribute(n, q.attributes[n]); this.carA = new THREE.InstancedBufferAttribute(new Float32Array(CARMAX * 4), 4).setUsage(THREE.DynamicDrawUsage); g.setAttribute('iCar', this.carA); g.boundingSphere = new THREE.Sphere(new THREE.Vector3(CITY.x, 8, CITY.z), 1800); this.carMesh = new THREE.Mesh(g, material(CARS)); this.scene.add(this.carMesh); this.roads();
+  }
+  roads() {
+    const R = rng(31), out = [], T = this.map.town - 130; for (let i = -17; i <= 17; i++) for (let ax = 0; ax < 2; ax++) { const c = i * CITY.block; if (Math.abs(c) > T - 90) continue; const L = Math.sqrt(T ** 2 - c * c), busy = 0.07 + 0.17 * Math.exp(-((i / 7) ** 2)); for (const dir of [0, 2]) for (const lane of [2.4, 6.7]) for (let s = -L; s < L - 10; s += 11) if (R() < busy) out.push({ c, s: s + R() * 3, L, q: ax + dir, lane, seed: R(), v: 10.5 + 4.5 * ((c * 0.37 + dir * 1.7 + lane * 3.1 + ax * 0.6) % 1 + 1) % 1 }); }
+    this.cars = out;
   }
   /** Drive every car, but hand the GPU only those near the camera. */
   drive(cam) {
@@ -100,6 +109,6 @@ export class Life {
     this.carMesh.geometry.instanceCount = n; this.carMesh.visible = n > 0; if (n) { this.carA.clearUpdateRanges(); this.carA.addUpdateRange(0, n * 4); this.carA.needsUpdate = true; }
   }
   gulls() {
-    const g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0.45, 0, 0, -0.55, 0.75, 0, 0.12, 0.75, 0, 0.12, 0, 0, -0.55, 1.5, 0, -0.35, 0, 0, 0.45, 0, 0, -0.55, -0.75, 0, 0.12, -0.75, 0, 0.12, 0, 0, -0.55, -1.5, 0, -0.35, 0, 0.1, 0.75, 0.12, 0, -0.7, -0.12, 0, -0.7], 3)); g.setAttribute('aW', new THREE.Float32BufferAttribute([1, 1, 1, 1, 1, 1.25, 1, 1, 1, 1, 1, 1.25, 0, 0, 0], 1)); g.instanceCount = 180; const m = new THREE.Mesh(g, material({ ...BIRDS, side: THREE.DoubleSide })); m.frustumCulled = false; this.scene.add(m);
+    const g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0.45, 0, 0, -0.55, 0.75, 0, 0.12, 0.75, 0, 0.12, 0, 0, -0.55, 1.5, 0, -0.35, 0, 0, 0.45, 0, 0, -0.55, -0.75, 0, 0.12, -0.75, 0, 0.12, 0, 0, -0.55, -1.5, 0, -0.35, 0, 0.1, 0.75, 0.12, 0, -0.7, -0.12, 0, -0.7], 3)); g.setAttribute('aW', new THREE.Float32BufferAttribute([1, 1, 1, 1, 1, 1.25, 1, 1, 1, 1, 1, 1.25, 0, 0, 0], 1)); g.instanceCount = 180; const m = new THREE.Mesh(g, material({ ...BIRDS, side: THREE.DoubleSide })); m.frustumCulled = false; this.birds = m; this.scene.add(m);
   }
 }
