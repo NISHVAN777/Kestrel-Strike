@@ -2,6 +2,8 @@ import * as THREE from 'three';
 import { P } from './particles.js';
 
 const MAX = 320, rand = (a, b) => a + Math.random() * (b - a), M = new THREE.Matrix4(), S = new THREE.Vector3(), dq = new THREE.Quaternion(), C = new THREE.Color(), c0 = new THREE.Vector3();
+/** Colour of the ground thrown up by blasts on the current map. */
+export function setEarth(c) { TINT.earth.splice(0, 3, ...c.map((v) => v * 0.42)); }
 export const TINT = { concrete: [0.3, 0.28, 0.25], brick: [0.28, 0.12, 0.08], glass: [0.16, 0.22, 0.24], metal: [0.1, 0.11, 0.12], earth: [0.12, 0.09, 0.06], burnt: [0.025, 0.022, 0.02] };
 
 /** Solid wreckage: instanced chunks plus whole pieces of aircraft, each with its own spin, bounce and smoke trail. */

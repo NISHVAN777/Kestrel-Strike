@@ -42,7 +42,7 @@ export class Particles {
           // puffs are shaded as lumpy balls: a sunlit side, a dark side and torn edges that dissolve with age
           vec3 N=normalize(vO+V*sqrt(max(1.-r*r,0.))*.8+(vec3(viewMatrix[0][0],viewMatrix[1][0],viewMatrix[2][0])*(n1.b-.5)+U*(n1.a-.5))*2.6); float lm=clamp(dot(N,uSunDir)*.62+.38,0.,1.); float torn=smoothstep(.0,.42,1.12-r*r-(1.-n)*(.72+.75*k)); vec3 glow=uSunColor*(lm*.30+.26*pow(max(dot(-V,uSunDir),0.),6.)*(1.-torn*.6)), dome=uAmbSky*(.52+.30*N.y);
           if(ty==${P.SMOKE}){ a=torn*.80*pow(1.-k,1.35)*smoothstep(.02,.16,k); c=(dome+glow)*mix(.10,.42,smoothstep(0.,.75,k))*(.5+n)*a+vec3(3.,.75,.12)*torn*exp(-k*13.)*smoothstep(.42,.66,n)*.9; }
-          else if(ty==${P.DUST}){ a=torn*.70*(1.-k)*smoothstep(0.,.06,k); c=(dome*1.1+glow*1.25)*vec3(.60,.51,.41)*(.55+.8*n)*a; }
+          else if(ty==${P.DUST}){ a=torn*.70*(1.-k)*smoothstep(0.,.06,k); c=(dome*1.1+glow*1.25)*uDust*(.55+.8*n)*a; }
           else if(ty==${P.SHOCK}){ float w=.10+.10*k, e=smoothstep(w,0.,abs(r-.86)); a=e*.22*(1.-k)*(1.-k); c=(uAmbSky*1.2+sun+vec3(2.,1.2,.6)*(1.-k))*a; }
           else if(ty==${P.FIRE}){ float h=clamp(1.15-k*1.5-r*.45+(n-.5)*1.5,0.,1.); a=smoothstep(.0,.38,1.18-r*r-(1.-n)*(.70+1.0*k))*(1.-smoothstep(.45,1.,k))*.88; vec3 f=mix(vec3(1.5,.15,.015),mix(vec3(3.,1.15,.22),vec3(3.6,2.6,1.4),smoothstep(.55,1.,h)),smoothstep(.1,.6,h))*h*h*14.; c=(f/(.25+uSunColor.g*.08+.6)+(dome+glow)*.07)*a; a*=.93; }
           else if(ty==${P.SPARK}){ float e=smoothstep(1.,0.,abs(vQ.x))*smoothstep(1.,.2,abs(vQ.y)); c=mix(vec3(14.,8.,3.5),vec3(6.,1.2,.2),k)*e*(1.-k); }

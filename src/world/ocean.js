@@ -76,7 +76,7 @@ export class Ocean {
         void main(){ vec2 xz=uCam.xz+position.xz*(1.+max(uCam.y-60.,0.)*.004*smoothstep(4000.,0.,position.y)); float d=length(vec3(xz-uCam.xz,uCam.y)); float cell=max(position.y*.0314,1.5);
           vec3 p=textureLod(uD0,xz/${SIZES[0]}.,log2(max(cell/${(SIZES[0] / N).toFixed(3)},1.))).xyz*smoothstep(9000.,2500.,d);
           p+=textureLod(uD1,xz/${SIZES[1]}.,log2(max(cell/${(SIZES[1] / N).toFixed(3)},1.))).xyz*smoothstep(700.,150.,d);
-          float bed=heightAt(xz); p*=smoothstep(.5,-18.,bed)*.9+.1; vB=xz; vH=p.y; vW=vec3(xz.x,0,xz.y)+p; gl_Position=projectionMatrix*viewMatrix*vec4(vW,1.); }`,
+          float bed=heightAt(xz); p*=(smoothstep(.5,-18.,bed)*.9+.1)*uSwell; vB=xz; vH=p.y; vW=vec3(xz.x,0,xz.y)+p; gl_Position=projectionMatrix*viewMatrix*vec4(vW,1.); }`,
       frag: /* glsl */ `in vec3 vW; in vec2 vB; in float vH; out vec4 o; uniform sampler2D uS0,uS1,uSceneTex,uCloudTex; uniform int uSSR;
         // March the reflected ray through the opaque depth buffer.
         vec4 ssr(vec3 P, vec3 R, float dist){
@@ -99,19 +99,19 @@ export class Ocean {
           vec4 s2=texture(uS1,vB.yx/23.7+.37), s3=texture(uS0,vB.yx/3170.+.21);
 #endif
           float f1=smoothstep(5000.,300.,dist), f2=smoothstep(900.,40.,dist);
-          vec2 sl=s0.xy+s1.xy*mix(.35,1.,f1)+s2.xy*.45*f2+s3.xy*.35; float bed=heightAt(vB); float calm=mix(.35,1.,smoothstep(0.,-22.,bed)); sl*=calm;
+          vec2 sl=s0.xy+s1.xy*mix(.35,1.,f1)+s2.xy*.45*f2+s3.xy*.35; float bed=heightAt(vB); float calm=mix(.35,1.,smoothstep(0.,-22.,bed))*uSwell; float puff=uSwell<.5?mix(.35,1.5,smoothstep(.34,.66,texture(uNoiseTex,vB/1900.-uTime*.0016).r)):1.; sl*=calm*puff; // on lakes, breezes ruffle parts of a mirror
           if(uUnder>.5){ // seen from below: a bright window straight up, total internal reflection around it
             vec3 I=-V, n=normalize(vec3(-sl.x,1.,-sl.y)), T=refract(I,-n,1.33), body=seaColor(vec3(0,.25,0)), u=body;
             if(dot(T,T)>.1){ float f=pow(1.-clamp(dot(T,n),0.,1.),4.); vec3 s=dz<1.?textureLod(uSceneTex,uv,0.).rgb:skyColor(T,1.)+uSunColor*(pow(max(dot(T,uSunDir),0.),900.)*9.+pow(max(dot(T,uSunDir),0.),60.)*.25); u=mix(s*.85,body,f); }
             u+=uSunColor*ripple(vB/34.)*.035; o=vec4(seaView(u,I,dist,gl_FragCoord.xy),1.); return; }
           // unresolved slope variance becomes roughness, so far water keeps a broad sun glitter
-          float var=max(0.,s0.w-dot(s0.xy,s0.xy))+max(0.,s1.w-dot(s1.xy,s1.xy))+(1.-f1)*.012; float rough=clamp(sqrt(.012+var*.55*calm),.1,.42);
+          float var=max(0.,s0.w-dot(s0.xy,s0.xy))+max(0.,s1.w-dot(s1.xy,s1.xy))+(1.-f1)*.012; float rough=clamp(sqrt(.012*min(1.,uSwell*1.4)+var*.55*calm),.055,.42);
           vec3 N=normalize(vec3(-sl.x,1.,-sl.y)); if(dot(N,V)<.02) N=normalize(N+V*(.02-dot(N,V))*1.05);
           float F=.02+.98*pow(1.-max(dot(N,V),0.),5.)*mix(1.,.62,smoothstep(.1,.4,rough));
           vec3 R=reflect(-V,N); R.y=abs(R.y)+.01; R=normalize(R);
           vec3 refl=skyColor(R,1.5+rough*6.);
           vec4 rc=uViewProj*vec4(vW+R*9000.,1.); vec2 ru=rc.xy/rc.w*.5+.5; if(rc.w>0.&&ru==clamp(ru,0.,1.)){ vec4 cl=textureLod(uCloudTex,ru,0.); vec2 ed=smoothstep(0.,.12,ru)*smoothstep(1.,.88,ru); refl=mix(refl,refl*cl.a+cl.rgb,ed.x*ed.y); }
-          vec3 Rs=reflect(-V,normalize(vec3(-sl.x*.24,1.,-sl.y*.24))); Rs.y=abs(Rs.y)+.004;
+          vec3 Rs=reflect(-V,normalize(vec3(-sl.x*mix(.55,.24,clamp(uSwell,0.,1.)),1.,-sl.y*mix(.55,.24,clamp(uSwell,0.,1.))))); Rs.y=abs(Rs.y)+.004;
           if(uSSR>0){ vec4 h=ssr(vW+vec3(0,.3,0),normalize(Rs),dist); refl=mix(refl,h.rgb,h.a); }
           // refraction through the water column
           vec2 ruv=clamp(uv+N.xz*.05*clamp(4./zw*10.,0.,1.),0.,1.); float rd=textureLod(uDepthTex,ruv,0.).r; if(linDepth(rd)<zw){ ruv=uv; rd=dz; }
@@ -127,8 +127,8 @@ export class Ocean {
           float wk=0.; for(int i=0;i<8;i++){ vec4 S=uShips[i]; if(S.w<=0.) continue; vec2 q=vB-S.xy; float R=S.w*4.; if(dot(q,q)>R*R) continue; vec2 h=vec2(cos(S.z),sin(S.z)); float a=S.w*.46-dot(q,h), b=abs(q.y*h.x-q.x*h.y); if(a<0.) continue; float hw=S.w*.075, k=a/S.w; wk=max(wk,max(smoothstep(hw*(1.1+k*.35),hw*.2,b)*step(.9,k)*exp(-(k-.9)*.95), smoothstep(hw*(.35+k*.12),0.,abs(b-hw*.9-a*.20))*exp(-k*1.5))); } fo=max(fo,wk*smoothstep(.22,.62,fn+wk*.25)); // bow waves and wakes
           c=mix(c,vec3(.82,.88,.9)*(uSunColor*sh*max(uSunDir.y,.12)/PI+uAmbSky+blastLight(vW,vec3(0,1,0)))*.95,fo*.85*smoothstep(12000.,1500.,dist));
           if(MAPID==4){ // drifting pack ice: flat plates split by dark leads
-            float n=texture(uNoiseTex,vB/1500.+uTime*.0002).r*.75+texture(uNoiseTex,vB/310.).r*.25, lead=texture(uNoiseTex,vB/150.).g; float ice=smoothstep(.505,.530,n)*(1.-smoothstep(.60,.70,lead))*smoothstep(-4.,-12.,bed); float sh2=.75+.35*texture(uNoiseTex,vB/23.).r;
-            c=mix(c,mix(vec3(.30,.52,.62),vec3(.80,.86,.92),smoothstep(.53,.57,n))*sh2*(uSunColor*sh*max(uSunDir.y,.10)/PI+uAmbSky*.9+blastLight(vW,vec3(0,1,0))),ice*.96); }
+            float n=texture(uNoiseTex,vB/1500.+uTime*.0002).r*.75+texture(uNoiseTex,vB/310.).r*.25, lead=texture(uNoiseTex,vB/150.).g; float ice=smoothstep(.505,.530,n)*(1.-smoothstep(.60,.70,lead))*smoothstep(-4.,-12.,bed); vec4 tx=texture(uNoiseTex,vB/23.); float sh2=.70+.45*tx.r, rim=smoothstep(.505,.530,n)*(1.-smoothstep(.530,.545,n))+smoothstep(.52,.60,lead)*(1.-smoothstep(.60,.70,lead)); vec3 In=normalize(vec3((tx.b-.5)*.5,1.,(tx.a-.5)*.5)); float gl=ggx(In,V,uSunDir,.28,.04);
+            c=mix(c,mix(vec3(.30,.52,.62),vec3(.80,.86,.92),smoothstep(.53,.57,n)*(1.-rim*.7))*sh2*(uSunColor*sh*max(uSunDir.y,.10)/PI+uAmbSky*.9+blastLight(vW,vec3(0,1,0)))+uSunColor*sh*gl*.5+refl*.06,ice*.96); }
           o=vec4(applyFog(c,vW),1.); }`,
     });
     const m = new THREE.Mesh(g, this.mat); m.frustumCulled = false; this.scene.add(m);

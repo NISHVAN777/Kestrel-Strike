@@ -51,9 +51,9 @@ export class Craft {
   visuals(dt, time, cam) {
     this.model.animate(time, this.ctl); this.fx.position.copy(this.p); this.fx.quaternion.copy(this.q); this.fx.updateMatrixWorld(true); this.root.updateMatrixWorld(true);
     const near = this.p.distanceToSquared(cam) < 2.5e6; this.plume.set(this.type === 'bomber' ? 0 : this.ab, this.throttle); if (!near || this.wet) this.plume.mesh.visible = false;
-    const humid = 1 - smooth(2600, 6000, this.p.y); // moist low air condenses first
-    if (this.vapor) { const G = this.wet ? 0 : smooth(3.4, 8.2, this.g) * (0.5 + 0.5 * humid); this.vapor.set(near ? G : 0, near && !this.wet ? smooth(0.94, 1.0, this.mach) * smooth(1.13, 1.03, this.mach) * humid : 0, near && !this.wet ? smooth(0.075, 0.2, this.aoa) * humid : 0); this.gv = G; }
-    const alpha = this.wet ? 0 : clamp(smooth(2.2, 5.5, this.g) + smooth(4600, 6200, this.p.y) * 0.8, 0, 1) * (this.type === 'bomber' ? 0.6 : 1);
+    const air = this.game.place, humid = (1 - smooth(2600, 6000, this.p.y)) * (air?.humid ?? 1); // moist low air condenses first
+    if (this.vapor) { const G = this.wet ? 0 : smooth(3.4 - Math.max(0, humid - 1) * 1.6, 8.2, this.g) * Math.min(1.25, 0.45 + 0.55 * humid); this.vapor.set(near ? G : 0, near && !this.wet ? smooth(0.94, 1.0, this.mach) * smooth(1.13, 1.03, this.mach) * humid : 0, near && !this.wet ? smooth(0.075, 0.2, this.aoa) * humid : 0); this.gv = G; }
+    const alpha = this.wet ? 0 : clamp(smooth(2.2, 5.5, this.g) + smooth(air?.trail ?? 4600, (air?.trail ?? 4600) * 1.35, this.p.y) * 0.8, 0, 1) * (this.type === 'bomber' ? 0.6 : 1);
     this.model.tips.forEach((t, i) => this.ribbons[i].update(dt, e.copy(t).applyQuaternion(this.q).add(this.p), alpha, cam));
   }
   hide() { this.root.visible = this.fx.visible = false; this.ribbons.forEach((r) => { r.mesh.visible = false; }); }
