@@ -163,6 +163,7 @@ body.touch .panel { scrollbar-width: none; }
   body.touch .lv-info h3 { font-size: 30px; } body.touch .lv-info > p { margin-top: 5px; font-size: 13px; } body.touch .goals { margin-top: 8px; gap: 4px; font-size: 12px; } body.touch .lv-info nav { margin-top: 6px; }
   body.touch #end { display: grid; grid-template-columns: 1fr 1fr; gap: 0 34px; align-content: safe center; } body.touch #end h2, body.touch #end .lede { grid-column: 1; } body.touch #end-stats { grid-column: 1; margin-top: 8px; grid-template-columns: 1fr; font-size: 12px; } body.touch #end-stats div { padding: 1px 0; } body.touch #end nav { grid-column: 2; grid-row: 2 / span 4; align-self: start; } body.touch #end-stars { grid-column: 2; grid-row: 1; margin: 0; align-self: end; } body.touch #end .lede { margin: 4px 0; }
   body.touch .kept { margin-top: 6px; }
+  body.touch .opt button { min-height: 32px; padding: 5px 0; } body.touch #menu .lede { margin: 4px 0 6px; } body.touch #menu nav button { min-height: 37px; }
 }
 @media (orientation: portrait) and (max-width: 385px) { #touch .brake { right: calc(var(--r) + 170px); bottom: calc(var(--b) + 134px); } } /* clear of the stick */
 @media (orientation: portrait) {

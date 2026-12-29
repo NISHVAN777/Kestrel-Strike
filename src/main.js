@@ -26,7 +26,7 @@ import { level, CHAPTERS, KINDS, COUNT, SPAN } from './game/levels.js';
 import { HUD } from './game/hud.js';
 import { Input } from './game/input.js';
 import { Touch } from './game/touch.js';
-import { Audio } from './game/audio.js';
+import { Audio, LOUD } from './game/audio.js';
 import { Account, explain, clean, merge as mergeProgress } from './core/account.js';
 
 const $ = (s) => document.querySelector(s), canvas = $('#view');
@@ -71,9 +71,13 @@ async function boot() {
     game.toMenu(); settle(m); terrain.buildHeight(m); city.build(m); terrain.cityMap.value = city.map; life.change(m); fall.set(m.fall); particles.clear(); sky.cover = m.cover; here = id; game.setMap(id, m); game.toMenu(); setTime(save.light); $('#travel').hidden = true; last = performance.now(); pipe.ms = 16; pipe.cool = 3;
   };
   const mapFor = (mode, from) => mapOf(from?.map || (mode === 'level' ? level(from.level).map : 'bay'));
+  audio.prepare(); audio.level = LOUD[save.sound] ? save.sound : 'full'; audio.quiet = !!save.mute;
+  addEventListener('pointerdown', () => { if (!audio.ctx) audio.start(); }, true); // browsers allow sound only after a first touch
+  const setSound = (k) => { save.sound = k; save.mute = false; audio.quiet = false; audio.volume(k); store(); };
   const play = async (mode, from = null) => { if (going) return; audio.start(); immerse(); const id = mapFor(mode, from); if (id !== here) { going = true; try { await travel(id); } finally { going = false; } } fly(mode, from); };
   const fly = (mode, from) => { audio.mute(!!save.mute); setHour(from?.hour ?? (mode === 'level' && !from.arena ? level(from.level).hour : from?.fresh ? MAPS[here].hour : NaN)); game.ease = mode === 'level' && !from.arena && save.fail?.n === from.level ? save.fail.c : 0; game.begin(mode, from); booked = false; if (mode === 'free') game.checkpoint(); paused = ended = false; show(null); input.end(); input.seen = input.touch; input.lock(); const known = mode === 'level' && !from.arena && from.level > 3; /* the controls list: every mode, and the first three levels */ guideT = known ? 0 : 10; guideWait = !known && mode === 'level' && input.touch ? 3.5 : 0; if (guideWait) game.titleT = guideWait; /* small screens: the goal first, then the controls */ $('#guide').classList.remove('out'); $('#guide').hidden = known || guideWait > 0; };
-  const pause = () => { if (game.mode === 'menu' || ended || paused) return; if (game.mode === 'free') game.checkpoint(); paused = true; input.unlock(); show('pause'); audio.ctx?.suspend(); $('#resume').focus(); };
+  const marks = () => document.querySelectorAll('.opt-sound button').forEach((b) => b.setAttribute('aria-pressed', b.dataset.k === (save.mute ? 'off' : audio.level)));
+  const pause = () => { if (game.mode === 'menu' || ended || paused) return; if (game.mode === 'free') game.checkpoint(); paused = true; input.unlock(); marks(); show('pause'); audio.ctx?.suspend(); $('#resume').focus(); };
   const resume = () => { paused = false; show(null); audio.ctx?.resume(); immerse(); input.end(); input.seen = input.touch; input.lock(); };
   const menu = () => { input.unlock(); paused = ended = false; guideT = 0; $('#guide').hidden = true; game.toMenu(); audio.ctx?.resume(); front(); show('menu'); };
 
@@ -145,9 +149,9 @@ async function boot() {
   try { account = new Account(shelf, drawAccount); } catch (e) { console.warn('Accounts unavailable:', e); $('#go-account').hidden = true; } drawAccount();
   input.onUnlock = pause; document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });
   const act = { ...accountActs, mission: () => play('mission'), maps, free: () => play('free', { map: spot, fresh: 1 }), endless: () => play('endless', { map: spot, fresh: 1 }), race: () => play('level', { arena: 'race', map: spot, fresh: 1 }), fight: () => play('level', { arena: 'fight', map: spot, fresh: 1 }), resume, menu, restart: () => play(game.mode, game.level?.custom ? { arena: game.level.custom, map: here } : game.level ? { level: game.level.n } : game.mode === 'mission' ? null : { map: here }), levels, back: () => { front(); show('menu'); }, go: () => { const l = lastGame() || { mode: 'level', level: 1 }; play(l.mode, l); }, fly: () => play('level', { level: picked }), pick: () => play('level', lastGame()), next: () => play('level', { level: game.level.n + 1 }), prev: () => turn(-1), forward: () => turn(1), controls: () => { const c = $('#controls'); c.hidden = !c.hidden; if (!c.hidden) c.scrollIntoView({ block: 'nearest' }); }, continue: () => play('endless', { map: here }) };
-  document.addEventListener('click', (e) => { const b = e.target.closest('[data-act]'); if (b) { act[b.dataset.act]?.(); return; } const c = e.target.closest('[data-choice]'); if (c) game.choose(+c.dataset.choice); });
-  const choices = (el, map, get, set) => { el.innerHTML = Object.entries(map).map(([k, o]) => `<button type="button" data-k="${k}">${o.name}</button>`).join(''); const mark = () => el.querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', b.dataset.k === get())); el.onclick = (e) => { const b = e.target.closest('button'); if (b) { set(b.dataset.k); mark(); } }; mark(); };
-  document.querySelectorAll('.opt-time').forEach((el) => choices(el, TIMES, () => save.light, setTime)); document.querySelectorAll('.opt-quality').forEach((el) => choices(el, QUALITY, () => save.quality, setQuality));
+  document.addEventListener('click', (e) => { const b = e.target.closest('[data-act]'); if (b) { audio.click(); act[b.dataset.act]?.(); return; } const c = e.target.closest('[data-choice]'); if (c) game.choose(+c.dataset.choice); });
+  const choices = (el, map, get, set) => { el.innerHTML = Object.entries(map).map(([k, o]) => `<button type="button" data-k="${k}">${o.name}</button>`).join(''); const mark = () => el.querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', b.dataset.k === get())); el.onclick = (e) => { const b = e.target.closest('button'); if (b) { set(b.dataset.k); audio.click(); mark(); } }; mark(); };
+  document.querySelectorAll('.opt-time').forEach((el) => choices(el, TIMES, () => save.light, setTime)); document.querySelectorAll('.opt-quality').forEach((el) => choices(el, QUALITY, () => save.quality, setQuality)); document.querySelectorAll('.opt-sound').forEach((el) => choices(el, LOUD, () => (save.mute ? 'off' : audio.level), setSound));
   addEventListener('resize', () => { pipe.dirty = true; hud.resize(); });
 
   // Phones may drop the graphics context while the page is in the background: start again when the player returns.
@@ -181,7 +185,7 @@ async function boot() {
   const h0 = new THREE.Vector3(), h1 = new THREE.Vector3(), heatHaze = (under) => { const p = game.player, hz = pipe.fxParams.haze.value, K = pipe.fxParams.hazeK.value, d = camera.position.distanceTo(p.p); if (under || p.dead || d > 260 || game.view === 1) { K.y = 0; return; } h0.copy(p.p).addScaledVector(p.fwd, -9.5); h1.copy(p.p).addScaledVector(p.fwd, -26); h0.applyMatrix4(camera.matrixWorldInverse); h1.applyMatrix4(camera.matrixWorldInverse); if (h0.z > -3) { K.y = 0; return; } if (h1.z > -2.5) h1.lerp(h0, (h1.z + 2.5) / (h1.z - h0.z)); const r = 1.7 / (-h0.z * 2 * Math.tan(camera.getEffectiveFOV() * Math.PI / 360)); h0.applyMatrix4(camera.projectionMatrix); h1.applyMatrix4(camera.projectionMatrix); hz.set(h0.x / 2 + 0.5, h0.y / 2 + 0.5, h1.x / 2 + 0.5, h1.y / 2 + 0.5); K.set(r, 0.25 + 0.35 * p.throttle + 0.7 * p.ab); };
   const loop = (now) => { requestAnimationFrame(loop); const raw = (now - last) / 1000; if (going) { last = now; return; } if (raw <= 0) return; /* frame times can lag behind the clock after a long pause: never run backwards */ if (device.lite && raw < 0.0105) return; /* 120 Hz phones: 60 is plenty, and they stay cool */ last = now; const dt = Math.min(raw, 0.05); if (raw < 0.5) { fps += (1 / Math.max(raw, 0.001) - fps) * 0.05; pipe.adapt(raw); } if (!window.__hold) step(dt); };
   front(); await tick('Compiling shaders', 0.9); step(0.016); step(0.016); await tick('Ready', 1);
-  if (import.meta.env.DEV || location.hash.startsWith('#debug')) window.__game = { game, pipe, camera, shared, step, input, touch, terrain, clouds, ocean, sky, life, debris, setTime, setQuality, travel, MAPS, get here() { return here; }, play, show, fps: () => fps, THREE };
+  if (import.meta.env.DEV || location.hash.startsWith('#debug')) window.__game = { game, pipe, camera, shared, step, input, touch, terrain, clouds, ocean, sky, life, debris, audio, setTime, setQuality, travel, MAPS, get here() { return here; }, play, show, fps: () => fps, THREE };
   $('#loading').classList.add('done'); setTimeout(() => $('#loading')?.remove(), 900); show('menu'); last = performance.now(); requestAnimationFrame(loop);
 }
 boot().catch((e) => { console.error(e); $('#load-text').textContent = e.message; $('#loading').classList.add('failed'); });

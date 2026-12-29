@@ -53,9 +53,10 @@ Add `#debug` to the URL of a build to expose `window.__game` for testing.
 | Branching mission | `src/game/story.js` |
 | The 100 levels, their goals and difficulty | `src/game/levels.js` |
 | The maps: settings, land shapes, preview pictures | `src/world/maps.js`, `src/world/relief.js`, `src/ui/previews.js` |
+| Sound engine, and how each sound is built | `src/game/audio.js`, `src/game/samples.js` |
 | Snow, ash, leaves, petals and sand | `src/fx/fall.js` |
 
 ## Branches
 
 `main` holds releases, `develop` integrates, and each area was built on its own branch:
-`feature/world`, `feature/rendering`, `feature/aircraft`, `feature/gameplay`, `feature/sea-dive`, `feature/living-world`, `feature/deploy`, `feature/fly`, `feature/mobile`, `feature/levels`, `feature/graphics-2`, `feature/login`, `feature/maps`, `feature/graphics-3`.
+`feature/world`, `feature/rendering`, `feature/aircraft`, `feature/gameplay`, `feature/sea-dive`, `feature/living-world`, `feature/deploy`, `feature/fly`, `feature/mobile`, `feature/levels`, `feature/graphics-2`, `feature/login`, `feature/maps`, `feature/graphics-3`, `feature/sound`.
