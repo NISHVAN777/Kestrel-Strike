@@ -12,7 +12,9 @@ To play offline, run `npm install` and `npm run build`, then open `dist/index.ht
 
 There are 100 levels in ten chapters, with eight kinds of goal and three stars each. Clearing a level opens the next one. The game also has a branching story mission, endless waves and free flight.
 
-Progress is kept in the browser (`localStorage`, key `kestrel`): cleared levels, stars, best scores, settings, and a checkpoint at every wave, ring or story stage that the **Continue** button returns to. It stays on that device and browser; clearing site data removes it.
+Progress is kept in the browser (`localStorage`, key `kestrel`): cleared levels, stars, best scores, settings, and a checkpoint at every wave, ring or story stage that the **Continue** button returns to. Guests keep it on that device and browser only.
+
+**Accounts (optional).** Signing in with Google or an email address copies the progress to Firebase, so it follows the player to other devices. Progress from several devices is merged: no star or score is lost. The code is in `src/core/account.js` and `src/core/progress.js`; `firestore.rules` holds the access rules and must be published in the Firebase console (Firestore Database, Rules) after any change.
 
 ## Develop
 
@@ -54,4 +56,4 @@ Add `#debug` to the URL of a build to expose `window.__game` for testing.
 ## Branches
 
 `main` holds releases, `develop` integrates, and each area was built on its own branch:
-`feature/world`, `feature/rendering`, `feature/aircraft`, `feature/gameplay`, `feature/sea-dive`, `feature/living-world`, `feature/deploy`, `feature/fly`, `feature/mobile`, `feature/levels`, `feature/graphics-2`.
+`feature/world`, `feature/rendering`, `feature/aircraft`, `feature/gameplay`, `feature/sea-dive`, `feature/living-world`, `feature/deploy`, `feature/fly`, `feature/mobile`, `feature/levels`, `feature/graphics-2`, `feature/login`.
