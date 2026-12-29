@@ -38,7 +38,7 @@ export class Sky {
     this.mat = passMaterial(ATMO + /* glsl */ `in vec2 vUv; out vec4 o; uniform vec3 uS; uniform vec4 uM;
       void main(){ float a=(vUv.x-.5)*6.2831853, e=(vUv.y-.5)*3.14159265; vec3 d=vec3(cos(a)*cos(e), sin(e), sin(a)*cos(e));
         vec3 q=normalize(vec3(d.x,max(d.y,.003),d.z)); vec3 c = uS.y>-.2?sky(q, uS):vec3(0); if(uM.w>0.) c+=sky(q,uM.xyz)*vec3(.030,.036,.047)*uM.w; // moonlit air
-        if(d.y<0.) c = mix(c, c*vec3(.10,.15,.19), smoothstep(0.,-.12,d.y));  // dark ocean underneath
+        if(d.y<0.) c = mix(c, c*uGround, smoothstep(0.,-.12,d.y));  // dark ocean underneath
         c += vec3(.0016,.0026,.0055)*smoothstep(.08,-.05,uS.y);
         c += vec3(.012,.021,.044)*(.55+.45*(1.-abs(q.y)))*smoothstep(.05,-.05,uS.y)*smoothstep(-.34,-.09,uS.y); // blue hour
         o=vec4(min(c,60.),1.); }`, { uS: { value: new THREE.Vector3() }, uM: { value: new THREE.Vector4() } });
@@ -59,7 +59,7 @@ export class Sky {
   bake() { // moonlight reaches the air before the moon takes over as the key light
     const u = this.mat.uniforms; u.uS.value.copy(this.sun); u.uM.value.copy(this.moon); pass(this.renderer, this.mat, this.rt); shared.uSkyTex.value = this.rt.texture; }
   environment() { this.env = this.pmrem.fromEquirectangular(this.rt.texture, this.env || null); }
-  bounce() { shared.uAmbGround.value.copy(shared.uSunColor.value).multiplyScalar(0.05 * Math.max(0, shared.uSunDir.value.y) + 0.004).addScaledVector(shared.uAmbSky.value, 0.22); }
+  bounce() { const g = shared.uGround.value; this.back ||= new THREE.Vector3(); this.back.copy(g).multiplyScalar(0.55).addScalar(0.45 * 0.153); /* light thrown back up takes the colour of the land */ shared.uAmbGround.value.copy(shared.uSunColor.value).multiplyScalar(0.05 * Math.max(0, shared.uSunDir.value.y) + 0.004).addScaledVector(shared.uAmbSky.value, 0.22).multiply(this.back).multiplyScalar(1 / 0.153); }
   /** Direction and colour of the light: the sun, or the moon once the sun has set. */
   light(t) {
     const e = t.elev * Math.PI / 180, a = t.azim * Math.PI / 180, s = this.sun.set(Math.sin(a) * Math.cos(e), Math.sin(e), Math.cos(a) * Math.cos(e)).normalize(); shared.uNight.value = t.night; shared.uCoverage.value = t.coverage + (this.cover || 0);

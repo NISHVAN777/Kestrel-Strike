@@ -38,10 +38,10 @@ export class Clouds {
         float h=(p.y-CLOUD_B)/(CLOUD_T-CLOUD_B); if(h<0.||h>1.) return 0.;
         vec2 w=textureLod(uWeather,p.xz/38000.+uTime*vec2(.00018,.00007),0.).rg; float cov=smoothstep(1.-uCoverage-.085,1.-uCoverage+.22,w.r); if(cov<=.001) return 0.;
         float top=mix(.32,1.,w.g*cov+.15*cov); float prof=smoothstep(0.,.10,h)*smoothstep(top,top*.45,h);
-        vec3 q=p+vec3(uTime*9.,0,uTime*4.); vec4 s=textureLod(uShape3D,q/vec3(3300.,2900.,3300.),0.);
+        vec3 q=p+vec3(uTime*9.,0,uTime*4.); vec4 s=textureLod(uShape3D,q/vec3(3300.,mix(2900.,2100.,step(uCloudY.y-uCloudY.x,1500.)),3300.),0.);
         float base=s.r*.62+s.g*.24+s.b*.14; float d=base*prof-(1.-cov*.62); d=d/(cov*.62+.001); if(d<=0.) return 0.;
         if(hi){ vec4 e=textureLod(uDetail3D,(q+vec3(0,uTime*5.,0))/540.,0.); float er=mix(e.r*.7+e.g*.3,1.-(e.r*.7+e.g*.3),clamp(h*5.,0.,1.)); if(fine){ vec4 e2=textureLod(uDetail3D,(q+vec3(0,uTime*7.,0))/163.,0.); er=er*.62+(e2.r*.6+e2.b*.4)*.56; } d-=er*.55*(1.-smoothstep(0.,.95,d)); }
-        return clamp(d*3.5,0.,1.);
+        return clamp(d*3.5*uCloudY.z,0.,1.);
       }
       float hg(float c,float g){ return (1.-g*g)/(12.566*pow(1.+g*g-2.*g*c,1.5)); }
       void main(){
@@ -65,7 +65,7 @@ export class Clouds {
             vec3 q=p; for(int l=0;l<LS;l++){ if(l>2&&T<.4) break; q+=uSunDir*s; od+=density(q,l<2&&LS>3,false)*s; s*=1.75; }
             float tau=od*sig; float lt=0., aa=1., bb=1., cc=1.; for(int n=0;n<3;n++){ lt+=aa*exp(-tau*bb)*mix(hg(mu,.72*cc),hg(mu,-.18*cc),.35); aa*=.62; bb*=.24; cc*=.5; }
             float h=clamp((p.y-CLOUD_B)/(CLOUD_T-CLOUD_B),0.,1.); float powder=1.-.62*exp(-d*5.);
-            vec3 S=uSunColor*lt*4.*powder+mix(amb0*.8,amb1,h*h*.6+h*.4)*(.42+.58*(1.-d));
+            vec3 S=uSunColor*lt*4.*powder+mix(amb0*.8,amb1,h*h*.6+h*.4)*(.42+.58*(1.-d)); S*=uCloudTint; if(MAPID==3){ vec2 cr=p.xz-vec2(-300.,-7900.); S+=vec3(1.5,.34,.05)*exp(-dot(cr,cr)/2.6e7)*(1.-h)*(1.-h)*(.35+.65*uNight); } // ash lit from below by the crater
             float st=min(dt,t1-t+dt*.5); float e=exp(-d*sig*st); L+=T*(1.-e)*S; ws+=T*(1.-e); wd+=T*(1.-e)*t; T*=e; t+=dt;
           } else { empty++; t+=dt*(empty>2?1.7:1.); }
         }

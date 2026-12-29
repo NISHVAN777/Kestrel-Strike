@@ -65,14 +65,18 @@ void main(){
   float rocky = smoothstep(.20,.34,steep+(n-.5)*.16);
   float bed = h+a.r*150.+b.r*34.+(p.x+p.y*.6)*.09, ledge = tex(vec2(bed/210.,a.g*.3)).r; // tilted beds of harder and softer stone
   N = normalize(N + mix(vec3(g.x,0.,g.y), rn, rocky) + vec3(0.,(ledge-.5)*1.1*rocky*mid,0.));
-  int M = MAPID; const vec3 RA[6]=vec3[6](vec3(.17,.155,.145),vec3(.20,.205,.18),vec3(.16,.150,.145),vec3(.030,.027,.027),vec3(.13,.145,.165),vec3(.30,.115,.055)), RB[6]=vec3[6](vec3(.41,.365,.315),vec3(.50,.485,.43),vec3(.38,.345,.30),vec3(.125,.105,.098),vec3(.36,.385,.41),vec3(.60,.30,.155)), RC[6]=vec3[6](vec3(.36,.27,.20),vec3(.36,.36,.27),vec3(.34,.25,.18),vec3(.16,.075,.050),vec3(.26,.28,.31),vec3(.70,.47,.29)), RD[6]=vec3[6](vec3(.20,.205,.21),vec3(.24,.25,.23),vec3(.19,.19,.20),vec3(.045,.045,.050),vec3(.17,.19,.22),vec3(.27,.075,.045));
+  int M = MAPID; const vec3 RA[6]=vec3[6](vec3(.17,.155,.145),vec3(.20,.205,.18),vec3(.16,.150,.145),vec3(.050,.045,.044),vec3(.13,.145,.165),vec3(.30,.115,.055)), RB[6]=vec3[6](vec3(.41,.365,.315),vec3(.50,.485,.43),vec3(.38,.345,.30),vec3(.175,.148,.135),vec3(.36,.385,.41),vec3(.60,.30,.155)), RC[6]=vec3[6](vec3(.36,.27,.20),vec3(.36,.36,.27),vec3(.34,.25,.18),vec3(.16,.075,.050),vec3(.26,.28,.31),vec3(.70,.47,.29)), RD[6]=vec3[6](vec3(.20,.205,.21),vec3(.24,.25,.23),vec3(.19,.19,.20),vec3(.045,.045,.050),vec3(.17,.19,.22),vec3(.27,.075,.045));
   vec3 rock = mix(RA[M], RB[M], smoothstep(.28,.72,rockN)); rock = mix(rock, RC[M], smoothstep(.5,.72,ledge)*(M==5?.85:.55)); rock = mix(rock, RD[M], smoothstep(.46,.30,ledge)*(M==5?.8:.6));
+  if(M==5){ float stain=smoothstep(.52,.74,rk2.r)*smoothstep(.45,.75,1.-N.y); rock=mix(rock,vec3(.085,.040,.030),stain*.62*near); rock*=.80+.42*tex(vec2(bed/31.,a.g)).r; } // dark varnish streaks and thin beds
+  if(M==3) { float clink=tex(p/13.).g*near; rock=mix(rock,vec3(.19,.10,.075),smoothstep(.60,.8,b.r)*.5)*(.65+.8*clink*clink+.35*(1.-near)); }
   rock *= (.72+.55*a.r)*(1.-.62*crack); rock = mix(rock, vec3(.13,.145,.07), smoothstep(.55,.75,b.r)*smoothstep(1100.,500.,h)*(M==1?1.7:M==3||M==5?0.:.5)*N.y); // moss and lichen low down
   vec3 grass = mix(vec3(.052,.082,.022), vec3(.15,.145,.05), smoothstep(.35,.7,n)); grass = mix(grass, vec3(.17,.145,.075), smoothstep(500.,1200.,h+n*200.)*.75);
-  if(M==1) grass = mix(vec3(.030,.075,.018), vec3(.085,.135,.030), smoothstep(.35,.7,n)); else if(M==2) grass = mix(vec3(.105,.088,.026), vec3(.235,.165,.052), smoothstep(.3,.7,n)); else if(M==3) grass = mix(vec3(.022,.020,.020), vec3(.070,.060,.052), smoothstep(.3,.75,n)); else if(M==5) grass = mix(vec3(.34,.165,.080), vec3(.52,.32,.17), smoothstep(.3,.72,n));
+  if(M==1) grass = mix(vec3(.030,.075,.018), vec3(.085,.135,.030), smoothstep(.35,.7,n)); else if(M==2) grass = mix(vec3(.105,.088,.026), vec3(.235,.165,.052), smoothstep(.3,.7,n)); else if(M==3) grass = mix(vec3(.040,.036,.035), vec3(.135,.112,.098), smoothstep(.3,.75,n)); else if(M==5) grass = mix(vec3(.34,.165,.080), vec3(.52,.32,.17), smoothstep(.3,.72,n));
   grass *= .72+.56*c.r; grass = mix(grass, vec3(.075,.062,.040), smoothstep(.60,.78,c.r*.6+b.r*.4)*.55*mid); // worn patches of soil
+  if(M==3) { float flow=smoothstep(.40,.62,tex(p/310.+b.ba*.12).g); grass=mix(grass,vec3(.115,.060,.042),smoothstep(.50,.70,b.r)*.55); grass=mix(grass,vec3(.018,.017,.018)*(.6+1.1*tex(p/17.).g),flow*.85); N=normalize(N+vec3(c.b-.5,0.,c.a-.5)*flow*1.5*mid); } // old lava fields, black and rusty
   float scree = smoothstep(.10,.20,steep)*(1.-rocky)*smoothstep(160.,520.,h+n*180.); grass = mix(grass, (M==5?vec3(.42,.22,.12):M==3?vec3(.075,.065,.06):vec3(.27,.25,.225))*(.6+.8*mix(c.r,d.r,near*.6)), scree*.8);
   vec3 col = mix(grass, rock, rocky); float rough = .92;
+  if(M==1) { float hang=smoothstep(.44,.60,ledge*.5+b.r*.5+(a.r-.5)*.5)*rocky*smoothstep(4.,30.,h); col=mix(col,mix(vec3(.016,.045,.010),vec3(.055,.105,.022),c.r),hang*.88); } // green hanging from every ledge
   float fo = forestMask(p, h, sqrt(max(.03,1.-dot(land.xy*2.-1.,land.xy*2.-1.))));
   float crown = mix(.5, tex(p/53.).r*.55+tex(p.yx/29.).r*.45, mid); col = mix(col, (M==2 ? mix(vec3(.050,.028,.010),mix(vec3(.30,.115,.018),vec3(.30,.20,.030),b.r),smoothstep(.34,.66,crown)) : M==4 ? mix(vec3(.012,.022,.020),vec3(.45,.50,.55),smoothstep(.42,.70,crown)) : M==3 ? vec3(.018,.017,.015) : mix(vec3(.012,.024,.010),vec3(.050,.080,.022),smoothstep(.36,.66,crown)))*(.6+.9*b.r), fo*.94); N = normalize(N+vec3(c.b-.5,0.,c.a-.5)*fo*1.3*mid); // the canopy seen from above
   float sand = smoothstep(7.5,3.,h+(b.r-.5)*4.)*(1.-rocky*.8);
@@ -81,10 +85,13 @@ void main(){
   float cold = M==4 ? -2600. : M==2 ? -160. : (M==0 ? 0. : 1e5);
   float snow = smoothstep(1290.+cold,1500.+cold, h+(n-.5)*520.+(c.r-.5)*150.*mid+(ledge-.5)*160.-steep*420.)*smoothstep(.54,.33,steep+(rockN-.5)*.35+crack*.12); col = mix(col, col*.55, smoothstep(.0,.35,snow)*(1.-snow)*rocky); // meltwater darkens the rim
   col = mix(col, vec3(.86,.89,.94)*(.9+.14*c.r), snow); rough = mix(rough,.5,snow);
+  if(M==4) { float ice=smoothstep(.16,.30,steep)*smoothstep(.58,.36,steep)*smoothstep(1500.,500.,h+n*300.); float cut=smoothstep(.50,.78,tex(vec2(dot(p,normalize(N.xz+1e-4)),dot(p,normalize(vec2(-N.z,N.x)+1e-4))*.22)/90.).g); vec3 gl=mix(vec3(.55,.74,.84),vec3(.10,.34,.50),cut*mid); col=mix(col,gl*(.85+.3*c.r),ice*.75); rough=mix(rough,.22,ice); } // blue glacier ice split by crevasses
   vec3 lava = vec3(0);
   if(M==3){ // lava in the crater and down the gullies, cooling to a crust on the way
-    vec2 q=p-vec2(-300.,-7900.); float r=length(q), g1=atan(q.y,q.x)*.63662, wob=(tex(p/2600.).r-.5)*.22; float run=smoothstep(.74,.90,tex(vec2(g1*2.+wob,r/30000.+.2)).g)*smoothstep(5600.,2600.,r)+smoothstep(.70,.86,tex(vec2(g1*4.+wob*1.5,r/17000.+.6)).g)*smoothstep(2600.,900.,r)*.8+smoothstep(520.,400.,r); float crust=smoothstep(.35,.62,tex(p/61.+uTime*.0011).r*.6+tex(p.yx/19.-uTime*.002).r*.4);
-    run=clamp(run,0.,1.)*smoothstep(60.,220.,h); col=mix(col,vec3(.02,.015,.013),run); lava=vec3(5.5,.95,.10)*run*(.10+.90*crust*crust)*(.75+.35*uNight); }
+    vec2 q=p-vec2(-300.,-7900.); float r=length(q), g1=atan(q.y,q.x)*.63662, wob=(tex(p/2600.).r-.5)*.22; float run=smoothstep(.74,.90,tex(vec2(g1*2.+wob,r/30000.+.2)).g)*smoothstep(7400.,3000.,r)+smoothstep(.70,.86,tex(vec2(g1*4.+wob*1.5,r/17000.+.6)).g)*smoothstep(2600.,900.,r)*.8+smoothstep(520.,400.,r); float crust=smoothstep(.35,.62,tex(p/61.+uTime*.0011).r*.6+tex(p.yx/19.-uTime*.002).r*.4);
+    run=clamp(run,0.,1.)*smoothstep(60.,220.,h); col=mix(col,vec3(.02,.015,.013),run); lava=vec3(5.5,.95,.10)*run*(.10+.90*crust*crust)*(.75+.35*uNight); lava+=col*vec3(3.4,.80,.14)*(exp(-r/900.)*1.6+smoothstep(.60,.80,tex(vec2(g1*2.+wob,r/30000.+.2)).g)*smoothstep(7400.,3000.,r)*.55); // rock lit by the lava beside it
+    float vein=smoothstep(.72,.90,tex(p/420.+b.ba*.06).g)*smoothstep(.40,.56,tex(p/2100.+.3).r)*smoothstep(8200.,4200.,r)*smoothstep(30.,160.,h); lava+=vec3(4.6,.80,.09)*vein*(.25+.75*crust); // fresh cracks glowing between the old flows
+  }
   if(M==4) { col=mix(col,vec3(.55,.72,.82),smoothstep(9.,2.,h)*(1.-sand)); }
   float em=0.; float cd=length(p-CITY_C);
   if(cd<uTownR+20.) { col = cityGround(p, dist, col, em); N = normalize(mix(N,vec3(0,1,0),smoothstep(uTownR+20.,uTownR-30.,cd))); }
@@ -93,10 +100,12 @@ void main(){
   float ao = land.w*mix(1.,(.62+.6*rockN)*(1.-.45*crack),rocky*.9);
   vec3 V = normalize(uCam-vW); float nl = max(dot(N,uSunDir),0.);
   vec3 lit = col*(nl*sh*uSunColor/PI*1.1 + ao*mix(uAmbGround,uAmbSky,N.y*.5+.5)+blastLight(vW,N));
+  if(M==3) lit += col*ao*(uAmbSky*1.1+vec3(.10,.035,.012)*(.4+uNight)); // ash scatters light into every hollow
 #ifdef LITE
   if(uRich>.5)
 #endif
   lit += uSunColor*sh*ggx(N,V,uSunDir,max(rough,.25),.03)*mix(.35,1.,snow+wet);
+  lit += snow*pow(max(1.-dot(N,V),0.),3.)*sh*uSunColor*.035; { float gl=step(.985,hash12(floor(p*3.)))*snow*smoothstep(170.,20.,dist); lit+=gl*sh*uSunColor*.8*pow(max(dot(reflect(-V,N),uSunDir),0.),2.); } // snow sheen and sparkle
   lit += snow*.12*ao*uAmbSky*vec3(.5,.75,1.);
   lit += em*vec3(1.,.62,.27)*(.15+.85*uNight);
   o = vec4(lit+lava,1.);
