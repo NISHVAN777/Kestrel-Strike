@@ -2,13 +2,12 @@ import { clamp, device } from '../core/gfx.js';
 import { RECIPES, ORDER, RATE, echo } from './samples.js';
 import Maker from './samples.worker.js?worker&inline';
 
-export const LOUD = { full: { name: 'Full', gain: 0.6 }, quiet: { name: 'Quiet', gain: 0.2 }, off: { name: 'Off', gain: 0 } };
 // Background of each map: gain and pitch of [sea, wind, howl, deep rumble, birds]
 const PLACE = { bay: [1, 0.5, 0, 0, 1], jade: [0.8, 0.35, 0, 0, 1.3], highlands: [0.35, 0.8, 0.15, 0, 0.8], ember: [0.9, 0.5, 0, 1, 0], frost: [0.5, 1.1, 1, 0, 0], canyon: [0.3, 1, 0.45, 0, 0.25] };
 
 /** All sound is synthesised with Web Audio; there are no recordings to load. */
 export class Audio {
-  constructor() { this.level = 'full'; this.quiet = false; this.live = 0; this.last = {}; this.raw = []; }
+  constructor() { this.vol = { all: 1, fx: 1, bed: 1 }; this.quiet = false; this.live = 0; this.last = {}; this.raw = []; }
   /** Begin calculating the one-shots in the background, before anyone needs them. */
   prepare() {
     const slow = () => { const jobs = ORDER.flatMap((k) => Array(RECIPES[k][1]).fill(k)).slice(this.raw.length), step = () => { const k = jobs.shift(); if (!k) return; this.add(k, RECIPES[k][0]()); setTimeout(step, 40); }; step(); };
@@ -21,19 +20,21 @@ export class Audio {
     this.ctx = C; const G = (v, to) => { const g = C.createGain(); g.gain.value = v; if (to) g.connect(to); return g; }; this.node = G;
     // everything -> master -> sea muffling -> limiter -> out
     const comp = this.comp = C.createDynamicsCompressor(); comp.threshold.value = -9; comp.knee.value = 8; comp.ratio.value = 10; comp.attack.value = 0.003; comp.release.value = 0.16; const out = G(0.84), soft = C.createWaveShaper(), curve = new Float32Array(1025); for (let i = 0; i < 1025; i++) { const x = (i / 512 - 1) * 2, m = Math.abs(x); curve[i] = Math.sign(x) * (m < 0.7 ? m : 0.7 + 0.28 * Math.tanh((m - 0.7) / 0.28)); } soft.curve = curve; comp.connect(out); { const half = G(0.5, soft); out.connect(half); } soft.connect(C.destination); // peaks are rounded off, never cut
-    this.sea = C.createBiquadFilter(); this.sea.type = 'lowpass'; this.sea.frequency.value = 20000; if (device.phone) { const cut = C.createBiquadFilter(), lift = C.createBiquadFilter(); cut.type = 'highpass'; cut.frequency.value = 95; lift.type = 'peaking'; lift.frequency.value = 850; lift.Q.value = 0.6; lift.gain.value = 5; this.sea.connect(cut); cut.connect(lift); lift.connect(comp); } else this.sea.connect(comp); /* phone speakers waste power on deep bass: trade it for body */ this.master = G(this.gain(), this.sea);
-    this.verb = C.createConvolver(); this.verb.buffer = echo(C, device.phone ? 1.2 : 2.6); this.verb.connect(G(device.phone ? 0.9 : 0.75, this.master)); this.bed = G(1, this.master); // bed: engine and background, ducked under big blasts
+    this.sea = C.createBiquadFilter(); this.sea.type = 'lowpass'; this.sea.frequency.value = 20000; if (device.phone) { const cut = C.createBiquadFilter(), lift = C.createBiquadFilter(); cut.type = 'highpass'; cut.frequency.value = 95; lift.type = 'peaking'; lift.frequency.value = 850; lift.Q.value = 0.6; lift.gain.value = 5; this.sea.connect(cut); cut.connect(lift); lift.connect(comp); } else this.sea.connect(comp); /* phone speakers waste power on deep bass: trade it for body */ this.master = G(this.gain(), this.sea); this.fx = G(this.vol.fx ** 1.7, this.master); this.bedVol = G(this.vol.bed ** 1.7, this.master);
+    this.verb = C.createConvolver(); this.verb.buffer = echo(C, device.phone ? 1.2 : 2.6); this.verb.connect(G(device.phone ? 0.9 : 0.75, this.fx)); this.bed = G(1, this.bedVol); // bed: engine and background, ducked under big blasts
     const n = C.sampleRate * 2; this.noise = C.createBuffer(1, n, C.sampleRate); const d = this.noise.getChannelData(0); for (let i = 0; i < n; i++) d[i] = Math.random() * 2 - 1;
     const loop = (type, f, q) => { const s = C.createBufferSource(); s.buffer = this.noise; s.loop = true; s.loopStart = Math.random(); const b = C.createBiquadFilter(); b.type = type; b.frequency.value = f; b.Q.value = q; const v = G(0, this.bed); s.connect(b); b.connect(v); s.start(0, Math.random()); return { b, v }; };
     this.rumble = loop('lowpass', 160, 0.7); this.roar = loop('bandpass', 420, 0.6); this.wind = loop('highpass', 2400, 0.3); this.buffet = loop('lowpass', 70, 2); this.drag = loop('bandpass', 900, 0.8);
     this.surf = loop('bandpass', 520, 0.5); this.gale = loop('bandpass', 380, 0.8); this.howl = loop('bandpass', 620, 14); this.deep = loop('lowpass', 48, 3); this.town = loop('bandpass', 210, 0.7); this.bubbles = loop('bandpass', 260, 5);
     const osc = (type, to) => { const o = C.createOscillator(), g = G(0, to || this.bed); o.type = type; o.connect(g); o.start(); return { o, g }; };
-    const wf = C.createBiquadFilter(); wf.type = 'bandpass'; wf.frequency.value = 2600; wf.Q.value = 4; wf.connect(this.bed); this.whine = osc('sawtooth', wf); this.tone = osc('square', this.master);
+    const wf = C.createBiquadFilter(); wf.type = 'bandpass'; wf.frequency.value = 2600; wf.Q.value = 4; wf.connect(this.bed); this.whine = osc('sawtooth', wf); this.tone = osc('square', this.fx);
     this.bank = {}; for (const [k, s] of this.raw) this.load(k, s);
     this.ready = () => { for (const k of ORDER) for (let i = 0; i < RECIPES[k][1]; i++) this.load(k, RECIPES[k][0]()); }; // used by the sound checks
   }
-  gain() { return this.quiet ? 0 : LOUD[this.level].gain; }
-  volume(k) { this.level = LOUD[k] ? k : 'full'; if (this.ctx) this.set(this.master.gain, this.gain()); }
+  /** Ears hear loudness on a curve, so the sliders follow one. */
+  gain() { return this.quiet ? 0 : 0.6 * this.vol.all ** 1.7; }
+  /** all: everything, fx: weapons, blasts, warnings and menus, bed: engine and surroundings. Each 0 to 1. */
+  volume(v) { Object.assign(this.vol, v); if (!this.ctx) return; this.set(this.master.gain, this.gain(), 0.03); this.set(this.fx.gain, this.vol.fx ** 1.7, 0.03); this.set(this.bedVol.gain, this.vol.bed ** 1.7, 0.03); }
   mute(m) { this.quiet = m; if (this.ctx) this.set(this.master.gain, this.gain()); }
   set(p, v, t = 0.08) { p.setTargetAtTime(v, this.ctx.currentTime, t); }
   /** True at most once per `gap` seconds for each name: stops pile-ups of the same sound. */
@@ -42,12 +43,12 @@ export class Audio {
   /** Play a one-shot. d: distance in metres (dulls and quietens it), pan: -1 left to 1 right, wet: share sent to the echo. */
   play(name, vol, { d = 0, pan = 0, rate = 1, wet = 0.15, delay = 0 } = {}) {
     const takes = this.bank?.[name]; if (!takes || vol < 0.012 || (this.live > 20 && vol < 0.3) || this.live > 34) return; const C = this.ctx, s = C.createBufferSource(), g = this.node(vol); s.buffer = takes[Math.random() * takes.length | 0]; s.playbackRate.value = rate * (0.94 + Math.random() * 0.12); let end = s;
-    if (d > 120) { const f = C.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 220 + 15000 * Math.exp(-d / 750); end.connect(f); end = f; } end.connect(g); let o = g; if (pan && C.createStereoPanner) { o = C.createStereoPanner(); o.pan.value = clamp(pan, -0.85, 0.85); g.connect(o); } o.connect(this.master); if (wet) { const w = this.node(wet, this.verb); o.connect(w); }
+    if (d > 120) { const f = C.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 220 + 15000 * Math.exp(-d / 750); end.connect(f); end = f; } end.connect(g); let o = g; if (pan && C.createStereoPanner) { o = C.createStereoPanner(); o.pan.value = clamp(pan, -0.85, 0.85); g.connect(o); } o.connect(this.fx); if (wet) { const w = this.node(wet, this.verb); o.connect(w); }
     this.live++; s.onended = () => { this.live--; o.disconnect(); }; s.start(C.currentTime + delay);
   }
   /** A short tone, sliding from f to f1. */
-  beep(f, dur, vol, type = 'sine', { f1 = f, delay = 0, wet = 0 } = {}) { if (!this.ctx) return; const C = this.ctx, t = C.currentTime + delay, o = C.createOscillator(), g = this.node(0, this.master); o.type = type; o.frequency.setValueAtTime(f, t); if (f1 !== f) o.frequency.exponentialRampToValueAtTime(f1, t + dur); g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(vol, t + 0.006); g.gain.exponentialRampToValueAtTime(0.0005, t + dur); o.connect(g); if (wet) g.connect(this.node(wet, this.verb)); o.start(t); o.stop(t + dur + 0.02); }
-  hit(dur, f0, f1, vol, type = 'lowpass', q = 0.7) { if (!this.ctx || vol < 0.004) return; const C = this.ctx, t = C.currentTime, s = C.createBufferSource(); s.buffer = this.noise; const b = C.createBiquadFilter(), g = this.node(0, this.master); b.type = type; b.Q.value = q; b.frequency.setValueAtTime(f0, t); b.frequency.exponentialRampToValueAtTime(f1, t + dur); g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0008, t + dur); s.connect(b); b.connect(g); s.start(t, Math.random()); s.stop(t + dur); }
+  beep(f, dur, vol, type = 'sine', { f1 = f, delay = 0, wet = 0 } = {}) { if (!this.ctx) return; const C = this.ctx, t = C.currentTime + delay, o = C.createOscillator(), g = this.node(0, this.fx); o.type = type; o.frequency.setValueAtTime(f, t); if (f1 !== f) o.frequency.exponentialRampToValueAtTime(f1, t + dur); g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(vol, t + 0.006); g.gain.exponentialRampToValueAtTime(0.0005, t + dur); o.connect(g); if (wet) g.connect(this.node(wet, this.verb)); o.start(t); o.stop(t + dur + 0.02); }
+  hit(dur, f0, f1, vol, type = 'lowpass', q = 0.7) { if (!this.ctx || vol < 0.004) return; const C = this.ctx, t = C.currentTime, s = C.createBufferSource(); s.buffer = this.noise; const b = C.createBiquadFilter(), g = this.node(0, this.fx); b.type = type; b.Q.value = q; b.frequency.setValueAtTime(f0, t); b.frequency.exponentialRampToValueAtTime(f1, t + dur); g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0008, t + dur); s.connect(b); b.connect(g); s.start(t, Math.random()); s.stop(t + dur); }
 
   /** Continuous layers, driven by the flight. warn: 0 none, 1 seeking, 2 locked, 3 incoming missile. e: surroundings, see Game.around() */
   update(c, warn, time, on, e) {

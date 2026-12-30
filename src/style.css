@@ -93,6 +93,23 @@ nav small { font: 400 13px/1.3 var(--mono); color: var(--dim); } nav .go small {
 #mp-best { margin-top: 18px; font-size: 13px; max-width: 330px; } #mp-best div { display: flex; justify-content: space-between; padding: 4px 0; border-bottom: 1px solid var(--line); } #mp-best dt { color: var(--dim); } #mp-best dd { font-weight: 700; }
 #travel { position: fixed; inset: 0; z-index: 4; padding: clamp(20px, 6vh, 72px) clamp(20px, 6vw, 96px); display: flex; flex-direction: column; justify-content: center; background: var(--night); } #travel p { max-width: 46ch; color: var(--dim); } #travel h2 { margin: 6px 0 14px; }
 @media (max-width: 760px) { #mp-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; } #mp-grid b { font-size: 20px; } }
+/* ---------- settings ---------- */
+#settings { background: rgba(12, 16, 19, .72); justify-content: safe center; }
+#settings header { display: flex; align-items: baseline; gap: 26px; width: 100%; max-width: 1080px; margin-bottom: 22px; } #settings header button { font: 700 22px/1 var(--disp); padding: 10px 0; color: var(--dim); } #settings header button:hover { color: var(--ink); } #st-reset { margin-left: auto; white-space: nowrap; } @media (max-width: 760px) { #settings header { gap: 18px; } #settings h2 { font-size: 52px; } }
+.st { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 34px 60px; width: 100%; max-width: 1080px; }
+.st fieldset { border: 0; padding: 0; min-width: 0; display: grid; grid-template-columns: minmax(96px, 128px) minmax(0, 1fr) 44px; gap: 4px 14px; align-items: center; align-content: start; font-size: 13px; } .st legend { font: 700 27px/1.3 var(--disp); padding: 0; margin-bottom: 6px; }
+.st fieldset > .opt, .st fieldset > button { grid-column: 2 / -1; } .st .opt { gap: 0 16px; } .st output { text-align: right; font-variant-numeric: tabular-nums; }
+.st input[type=range] { -webkit-appearance: none; appearance: none; width: 100%; height: 40px; margin: 0; background: none; cursor: pointer; --at: 50%; }
+.st input::-webkit-slider-runnable-track { height: 4px; background: linear-gradient(90deg, var(--hot) var(--at), var(--line) var(--at)); } .st input::-moz-range-track { height: 4px; background: linear-gradient(90deg, var(--hot) var(--at), var(--line) var(--at)); }
+.st input::-webkit-slider-thumb { -webkit-appearance: none; width: 14px; height: 26px; margin-top: -11px; background: var(--ink); border: 0; border-radius: 0; } .st input::-moz-range-thumb { width: 14px; height: 26px; background: var(--ink); border: 0; border-radius: 0; } .st input:focus-visible { outline: 2px solid var(--hot); outline-offset: 2px; }
+.st [role=switch] { justify-self: start; min-width: 64px; min-height: 40px; color: var(--dim); font-weight: 700; } .st [role=switch]::before { content: ''; display: inline-block; width: 12px; height: 12px; margin-right: 10px; border: 2px solid var(--dim); vertical-align: -1px; } .st [role=switch][aria-checked=true] { color: var(--ink); } .st [role=switch][aria-checked=true]::before { background: var(--hot); border-color: var(--hot); }
+body:not(.touch) .st .t { display: none; }
+#fps { position: fixed; left: 50%; bottom: 6px; transform: translateX(-50%); font: 700 12px var(--mono); color: #8fe3d0; text-shadow: 0 1px 2px #000; pointer-events: none; z-index: 3; }
+#touch > button { zoom: var(--bs, 1); }
+@media (orientation: portrait) { #touch > button { zoom: min(var(--bs, 1), 1); } }
+/* left-handed: stick on the right, buttons mirrored to the left */
+body.lefty #stick { left: auto; right: 0; } body.lefty #ring { left: calc(100% - var(--r) - 88px); }
+body.lefty #touch .gun { right: auto; left: calc(var(--l) + 14px); } body.lefty #touch .msl { right: auto; left: calc(var(--l) + 112px); } body.lefty #touch .flare { right: auto; left: calc(var(--l) + 26px); } body.lefty #touch .boost { right: auto; left: calc(var(--l) + 102px); } body.lefty #touch .brake { right: auto; left: calc(var(--l) + 178px); }
 /* ---------- account ---------- */
 #who { display: inline-block; max-width: 22ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: baseline; } #ac-pass2 { margin-top: 12px; }
 @media (orientation: portrait) { body.touch #who { display: none; } }
@@ -163,9 +180,10 @@ body.touch .panel { scrollbar-width: none; }
   body.touch .lv-info h3 { font-size: 30px; } body.touch .lv-info > p { margin-top: 5px; font-size: 13px; } body.touch .goals { margin-top: 8px; gap: 4px; font-size: 12px; } body.touch .lv-info nav { margin-top: 6px; }
   body.touch #end { display: grid; grid-template-columns: 1fr 1fr; gap: 0 34px; align-content: safe center; } body.touch #end h2, body.touch #end .lede { grid-column: 1; } body.touch #end-stats { grid-column: 1; margin-top: 8px; grid-template-columns: 1fr; font-size: 12px; } body.touch #end-stats div { padding: 1px 0; } body.touch #end nav { grid-column: 2; grid-row: 2 / span 4; align-self: start; } body.touch #end-stars { grid-column: 2; grid-row: 1; margin: 0; align-self: end; } body.touch #end .lede { margin: 4px 0; }
   body.touch .kept { margin-top: 6px; }
+  body.touch #settings header { margin-bottom: 6px; } body.touch #settings h2 { font-size: 32px; } body.touch .st { gap: 10px 40px; } body.touch .st legend { font-size: 22px; margin-bottom: 0; } body.touch .st input[type=range], body.touch .st [role=switch] { min-height: 34px; height: 34px; } body.touch.lefty #comms { left: calc(env(safe-area-inset-left, 0px) + 244px); right: calc(env(safe-area-inset-right, 0px) + 160px); }
   body.touch .opt button { min-height: 32px; padding: 5px 0; } body.touch #menu .lede { margin: 4px 0 6px; } body.touch #menu nav button { min-height: 37px; }
 }
-@media (orientation: portrait) and (max-width: 385px) { #touch .brake { right: calc(var(--r) + 170px); bottom: calc(var(--b) + 134px); } } /* clear of the stick */
+@media (orientation: portrait) and (max-width: 385px) { #touch .brake { right: calc(var(--r) + 170px); bottom: calc(var(--b) + 134px); } body.lefty #touch .brake { left: calc(var(--l) + 170px); } } /* clear of the stick */
 @media (orientation: portrait) {
   body.touch h1 { font-size: clamp(64px, 22vw, 130px); } body.touch #menu nav { display: grid; grid-template-columns: repeat(2, max-content); gap: 2px 34px; } body.touch #menu nav .go { grid-column: 1 / -1; } body.touch #menu .lede { margin: 16px 0 18px; } body.touch #menu .opts { margin-top: 18px; }
   body.touch #comms { left: 14px; right: 14px; bottom: calc(env(safe-area-inset-bottom, 0px) + 226px); }
