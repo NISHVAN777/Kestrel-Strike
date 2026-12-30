@@ -10,7 +10,7 @@ To play offline, run `npm install` and `npm run build`, then open `dist/index.ht
 
 ## Levels and saving
 
-There are 100 levels in ten chapters, with eight kinds of goal and three stars each. Clearing a level opens the next one. Chapters take place on different maps. **Maps** is a separate area: pick any of the six maps and fly freely, dogfight, race through rings or hold out against endless waves, with records kept per map. There is also a branching story mission.
+There are 100 levels in ten chapters, with eight kinds of goal and three stars each. Clearing a level opens the next one. Every level is on a different map from the one before it, and each of the six maps has four areas with their own land and town, so there are 24 places. **Maps** is a separate area: pick any of the six maps and fly freely, dogfight, race through rings or hold out against endless waves, with records kept per map. There is also a branching story mission.
 
 Progress is kept in the browser (`localStorage`, key `kestrel`): cleared levels, stars, best scores, settings, and a checkpoint at every wave, ring or story stage that the **Continue** button returns to. Guests keep it on that device and browser only.
 
@@ -60,4 +60,4 @@ Add `#debug` to the URL of a build to expose `window.__game` for testing.
 ## Branches
 
 `main` holds releases, `develop` integrates, and each area was built on its own branch:
-`feature/world`, `feature/rendering`, `feature/aircraft`, `feature/gameplay`, `feature/sea-dive`, `feature/living-world`, `feature/deploy`, `feature/fly`, `feature/mobile`, `feature/levels`, `feature/graphics-2`, `feature/login`, `feature/maps`, `feature/graphics-3`, `feature/sound`, `feature/settings`.
+`feature/world`, `feature/rendering`, `feature/aircraft`, `feature/gameplay`, `feature/sea-dive`, `feature/living-world`, `feature/deploy`, `feature/fly`, `feature/mobile`, `feature/levels`, `feature/graphics-2`, `feature/login`, `feature/maps`, `feature/graphics-3`, `feature/sound`, `feature/settings`, `feature/map-variety`.

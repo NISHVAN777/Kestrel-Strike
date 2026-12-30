@@ -70,9 +70,10 @@ nav small { font: 400 13px/1.3 var(--mono); color: var(--dim); } nav .go small {
 .lv-bar button { width: 52px; height: 48px; font: 700 40px/1 var(--disp); text-align: center; } .lv-bar button:hover { color: var(--hot); } .lv-bar button:disabled { opacity: .2; cursor: default; color: inherit; }
 #lv-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; }
 #lv-grid button { display: flex; flex-direction: column; align-items: center; padding: 10px 2px 11px; background: rgba(243, 238, 226, .08); border-bottom: 3px solid transparent; transition: background .15s; }
-#lv-grid button:hover:not(:disabled) { background: rgba(243, 238, 226, .18); }
+#lv-grid button { background: linear-gradient(rgba(12, 16, 19, .50), rgba(12, 16, 19, .72)), var(--pic) center / cover; text-shadow: 0 1px 3px rgba(0, 0, 0, .8); } #lv-grid small { color: var(--ink); }
+#lv-grid button:hover:not(:disabled) { background: linear-gradient(rgba(12, 16, 19, .22), rgba(12, 16, 19, .55)), var(--pic) center / cover; }
 #lv-grid button.ace b { color: #f0b429; }
-#lv-grid button.sel { background: var(--ink); color: var(--night); border-color: var(--hot); } #lv-grid button.sel b { color: inherit; } #lv-grid button.sel small { color: rgba(18, 23, 27, .75); }
+#lv-grid button.sel { background: var(--ink); color: var(--night); border-color: var(--hot); text-shadow: none; } #lv-place { font-weight: 700; color: #f0b429; } #mp-areas { margin-top: 12px; font-size: 13px; } #travel-map { font-weight: 700; color: var(--ink) !important; margin-bottom: 8px; } #lv-grid button.sel b { color: inherit; } #lv-grid button.sel small { color: rgba(18, 23, 27, .75); }
 #lv-grid button:disabled { opacity: .38; cursor: default; }
 #lv-grid b { font: 800 38px/1 var(--disp); } #lv-grid small { font-size: 11px; line-height: 1.5; color: var(--dim); white-space: nowrap; }
 .stars { display: flex; gap: 3px; margin-top: 4px; }
@@ -176,7 +177,7 @@ body.touch .panel { scrollbar-width: none; }
   body.touch #menu nav { display: grid; grid-template-columns: repeat(2, max-content); gap: 0 44px; } body.touch #menu nav .go { grid-column: 1 / -1; }
   body.touch #levels header { margin-bottom: 2px; } body.touch #levels h2 { font-size: 32px; } body.touch .lv-body { grid-template-columns: minmax(0, 1.5fr) minmax(220px, 1fr); gap: 26px; }
   body.touch .lv-bar { margin-bottom: 4px; } body.touch .lv-bar b { font-size: 23px; } body.touch #lv-grid { gap: 6px; } body.touch #lv-grid button { padding: 7px 2px 8px; } body.touch #lv-grid b { font-size: 30px; }
-  body.touch #maps header { margin-bottom: 4px; } body.touch #maps h2 { font-size: 32px; } body.touch #mp-grid { gap: 8px; } body.touch #mp-grid b { font-size: 18px; left: 8px; bottom: 5px; } body.touch #mp-best { margin-top: 6px; font-size: 12px; } body.touch #mp-best div { padding: 1px 0; }
+  body.touch #maps header { margin-bottom: 4px; } body.touch #maps h2 { font-size: 32px; } body.touch #mp-grid { gap: 8px; } body.touch #mp-grid b { font-size: 18px; left: 8px; bottom: 5px; } body.touch #maps .lv-info nav button { min-height: 34px; } body.touch #mp-areas { margin-top: 4px; gap: 0 14px; } body.touch #mp-areas button { min-height: 28px; padding: 3px 0; } body.touch #mp-best { margin-top: 6px; font-size: 12px; } body.touch #mp-best div { padding: 1px 0; }
   body.touch .lv-info h3 { font-size: 30px; } body.touch .lv-info > p { margin-top: 5px; font-size: 13px; } body.touch .goals { margin-top: 8px; gap: 4px; font-size: 12px; } body.touch .lv-info nav { margin-top: 6px; }
   body.touch #end { display: grid; grid-template-columns: 1fr 1fr; gap: 0 34px; align-content: safe center; } body.touch #end h2, body.touch #end .lede { grid-column: 1; } body.touch #end-stats { grid-column: 1; margin-top: 8px; grid-template-columns: 1fr; font-size: 12px; } body.touch #end-stats div { padding: 1px 0; } body.touch #end nav { grid-column: 2; grid-row: 2 / span 4; align-self: start; } body.touch #end-stars { grid-column: 2; grid-row: 1; margin: 0; align-self: end; } body.touch #end .lede { margin: 4px 0; }
   body.touch .kept { margin-top: 6px; }

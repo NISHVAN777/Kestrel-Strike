@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { WORLD, CITY } from '../core/glsl.js';
-import { height } from './relief.js';
+import { height, areaUniforms } from './relief.js';
 import { shared, device, material, passMaterial, pass, target, clamp } from '../core/gfx.js';
 
 const RES = 2048, LEAF = 512, GRID = 32, DETAIL = { value: 2.3 }, MAXN = 700;
@@ -88,7 +88,7 @@ void main(){
   if(M==4) { float ice=smoothstep(.16,.30,steep)*smoothstep(.58,.36,steep)*smoothstep(1500.,500.,h+n*300.); float cut=smoothstep(.50,.78,tex(vec2(dot(p,normalize(N.xz+1e-4)),dot(p,normalize(vec2(-N.z,N.x)+1e-4))*.22)/90.).g); vec3 gl=mix(vec3(.55,.74,.84),vec3(.10,.34,.50),cut*mid); col=mix(col,gl*(.85+.3*c.r),ice*.75); rough=mix(rough,.22,ice); } // blue glacier ice split by crevasses
   vec3 lava = vec3(0);
   if(M==3){ // lava in the crater and down the gullies, cooling to a crust on the way
-    vec2 q=p-vec2(-300.,-7900.); float r=length(q), g1=atan(q.y,q.x)*.63662, wob=(tex(p/2600.).r-.5)*.22; float run=smoothstep(.74,.90,tex(vec2(g1*2.+wob,r/30000.+.2)).g)*smoothstep(7400.,3000.,r)+smoothstep(.70,.86,tex(vec2(g1*4.+wob*1.5,r/17000.+.6)).g)*smoothstep(2600.,900.,r)*.8+smoothstep(520.,400.,r); float crust=smoothstep(.35,.62,tex(p/61.+uTime*.0011).r*.6+tex(p.yx/19.-uTime*.002).r*.4);
+    vec2 q=p-uCrater; float r=length(q), g1=atan(q.y,q.x)*.63662, wob=(tex(p/2600.).r-.5)*.22; float run=smoothstep(.74,.90,tex(vec2(g1*2.+wob,r/30000.+.2)).g)*smoothstep(7400.,3000.,r)+smoothstep(.70,.86,tex(vec2(g1*4.+wob*1.5,r/17000.+.6)).g)*smoothstep(2600.,900.,r)*.8+smoothstep(520.,400.,r); float crust=smoothstep(.35,.62,tex(p/61.+uTime*.0011).r*.6+tex(p.yx/19.-uTime*.002).r*.4);
     run=clamp(run,0.,1.)*smoothstep(60.,220.,h); col=mix(col,vec3(.02,.015,.013),run); lava=vec3(5.5,.95,.10)*run*(.10+.90*crust*crust)*(.75+.35*uNight); lava+=col*vec3(3.4,.80,.14)*(exp(-r/900.)*1.6+smoothstep(.60,.80,tex(vec2(g1*2.+wob,r/30000.+.2)).g)*smoothstep(7400.,3000.,r)*.55); // rock lit by the lava beside it
     float vein=smoothstep(.72,.90,tex(p/420.+b.ba*.06).g)*smoothstep(.40,.56,tex(p/2100.+.3).r)*smoothstep(8200.,4200.,r)*smoothstep(30.,160.,h); lava+=vec3(4.6,.80,.09)*vein*(.25+.75*crust); // fresh cracks glowing between the old flows
   }
@@ -125,12 +125,16 @@ export class Terrain {
     pass(this.renderer, m, rt); shared.uNoiseTex.value = rt.texture; m.dispose();
   }
 
+  /** The height shader of a map. Kept once made: compiling one can take seconds on some computers. */
+  land(map) { const M = (this.lands ||= {}), v2 = () => ({ value: new THREE.Vector2() }); return (M[map.id] ||= passMaterial(height(map) + /* glsl */ `in vec2 vUv; out vec4 o; void main(){ o=vec4(terrain((vUv-.5)*WORLD),0,0,1); }`, { TOWN: { value: 0 }, MAINX: { value: 0 }, SEEDS: { value: 0 }, FLIP: { value: 1 }, SHIFT: v2(), ISLE: v2(), TURN: v2() })); }
+  /** Compile the other maps' shaders in the background, one at a time, so that travel is quick. */
+  async warm(maps) { const g = new THREE.BufferGeometry(), cam = new THREE.Camera(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 3, -1, 0, -1, 3, 0]), 3)); for (const m of maps) { if (this.lands?.[m.id]) continue; const s = new THREE.Scene(); s.add(new THREE.Mesh(g, this.land(m))); try { await this.renderer.compileAsync(s, cam); } catch { return; } this.ready = (this.ready || 0) + 1; await new Promise((r) => setTimeout(r, 150)); } }
   /** Raise the land of a map. Safe to call again for another one. */
   buildHeight(map) {
     const full = target(RES, RES, { type: THREE.FloatType, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter });
-    const m = passMaterial(height(map) + /* glsl */ `in vec2 vUv; out vec4 o; void main(){ o=vec4(terrain((vUv-.5)*WORLD),0,0,1); }`);
-    const raw = target(RES, RES, { type: THREE.FloatType, format: THREE.RedFormat, /* one channel: 16 MB instead of 64, phones are short of memory while loading */ minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter }), er = passMaterial(ERODE, { tH: { value: raw.texture }, uCut: { value: map.cut } });
-    pass(this.renderer, m, raw); pass(this.renderer, er, full); m.dispose(); er.dispose(); raw.dispose();
+    const m = this.land(map); for (const [k, v] of Object.entries(areaUniforms(map))) if (Array.isArray(v)) m.uniforms[k].value.set(...v); else m.uniforms[k].value = v;
+    const raw = target(RES, RES, { type: THREE.FloatType, format: THREE.RedFormat, /* one channel: 16 MB instead of 64, phones are short of memory while loading */ minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter }), er = this.carve ||= passMaterial(ERODE, { tH: { value: null }, uCut: { value: 1 } }); er.uniforms.tH.value = raw.texture; er.uniforms.uCut.value = map.cut;
+    pass(this.renderer, m, raw); pass(this.renderer, er, full); raw.dispose();
     // CPU copy for collision, AI and foliage-free queries; read in strips to avoid a big stall allocation.
     this.h ||= new Float32Array(RES * RES); const strip = new Float32Array(RES * 256 * 4);
     for (let y = 0; y < RES; y += 256) { this.renderer.readRenderTargetPixels(full, 0, y, RES, 256, strip); for (let i = 0; i < RES * 256; i++) this.h[y * RES + i] = strip[i * 4]; }

@@ -29,7 +29,7 @@ export const COMMON = /* glsl */ `
 #define CLOUD_B uCloudY.x
 #define CLOUD_T uCloudY.y
 #define MAPID int(uMap+.5) // 0 bay, 1 jade, 2 highlands, 3 ember, 4 frost, 5 canyon
-uniform float uMap, uTownR, uSwell; uniform vec2 uMist; uniform vec3 uCloudY, uCloudTint, uDust, uGround; uniform vec3 uSeaCol; uniform vec4 uAir; // haze: tint and thickness of the air
+uniform float uMap, uTownR, uSwell; uniform vec2 uMist, uCrater; uniform vec3 uCloudY, uCloudTint, uDust, uGround; uniform vec3 uSeaCol; uniform vec4 uAir; // haze: tint and thickness of the air
 uniform float uTime, uNight, uCoverage, uUnder, uRich; // uRich: 1 while a phone has power to spare (LITE only)
 uniform vec4 uHits[16], uBlast[3], uMoon, uShips[8]; uniform int uHitN;
 uniform vec3 uSunDir, uSunColor, uAmbSky, uAmbGround, uCam;

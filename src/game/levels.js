@@ -1,24 +1,29 @@
 // The campaign: 100 levels in ten chapters. Names and goals are written by hand, the numbers follow one difficulty curve.
 import * as THREE from 'three';
 import { TYPES } from './craft.js';
+import { areaKey } from '../world/maps.js';
 import { clamp, lerp } from '../core/gfx.js';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 export const KINDS = { H: 'Dogfight', R: 'Race', B: 'Defend', G: 'Guns only', T: 'Timed', S: 'Survive', W: 'Protect', A: 'Ace' };
-// start: x, z, compass heading in degrees, height. hours: clock at the first and last level of the chapter.
+// maps: one letter per level, never the same twice in a row. hours: clock at the first and last level of the chapter.
 export const CHAPTERS = [
-  { name: 'First Wings', map: 'bay', ace: 'CINDER', start: [-700, 4300, 7, 520], hours: [9, 16], intro: 'Welcome to Kestrel Bay, Kestrel One. We will start you off gently.', levels: 'H First Flight|R Ring Run|H Two Up|B Stop the Hauler|G Guns Only|H Cloud Break|R Island Hop|W Meet Juno|B City Shield|A Cinder' },
-  { name: 'Harbor Watch', map: 'jade', ace: 'HALYARD', start: [3600, 4200, -35, 600], hours: [15, 18.2], intro: 'We are guarding the harbor in the Jade Islands. Mind the rock towers.', levels: 'H Dock Patrol|B Low Tide|R Bridge Line|H Crosswind|T Quick Hands|G Iron Sights|W Shared Sky|S Hold the Harbor|B Heavy Cargo|A Halyard' },
-  { name: 'Ridge Runners', map: 'highlands', ace: 'TALON', start: [-4200, 3600, 25, 900], hours: [7, 14], intro: 'The Highlands. They are using the peaks as cover. Go and take it away.', levels: 'H Stone Teeth|R Canyon Needle|T Snow Line|H Echo Valley|B Over the Pass|G Close Quarters|R High Road|S Thin Air|W Rope Team|A Talon' },
-  { name: 'Night Shift', map: 'bay', ace: 'NOCTURNE', start: [-700, 4600, 5, 700], hours: [19.4, 23.5], intro: 'Back over the bay, after dark. They think we sleep.', levels: 'H Lights Out|B Blackout|H Moonrise|R Neon Circuit|G Muzzle Flash|S Graveyard Watch|T Before Midnight|W Two Lanterns|B Dark Freight|A Nocturne' },
-  { name: 'Open Water', map: 'jade', ace: 'RIPTIDE', start: [-5200, 4800, 40, 420], hours: [8, 17], intro: 'The fight has moved out among the islands. Remember, the water hides you.', levels: 'H Blue Horizon|R Wave Skimmer|H Salt Spray|T Fast Current|B Coast Road|G Broadside|S Undertow|R Long Swell|W Convoy|A Riptide' },
-  { name: 'Iron Rain', map: 'ember', ace: 'ANVIL', start: [1200, 4600, -12, 800], hours: [10, 18.4], intro: 'Ember Isle. Bombers in the smoke, more than we have ever seen.', levels: 'B First Drops|H Clear the Escort|B Steady Rain|T Storm Front|R Thunder Road|B Cloudburst|G Hail|S Downpour|B Flood Line|A Anvil' },
-  { name: 'Ghost Squadron', map: 'frost', ace: 'WRAITH', start: [-2600, 5000, 20, 1100], hours: [17.6, 21.5], intro: 'Frost Sound. These pilots do not answer the radio, and they do not miss often.', levels: 'H Faint Signal|S Whispers|G Cold Trail|R Phantom Mile|H Four Shadows|W Not Alone|T Vanishing Point|B Silent Freight|H Haunted Sky|A Wraith' },
-  { name: 'Red Dawn', map: 'canyon', ace: 'CRIMSON', start: [4400, 3000, -50, 700], hours: [5.4, 9], intro: 'Red Canyon. They attack at first light. So do we.', levels: 'T Wake-Up Call|H Red Sky|B Sunrise Raid|R Morning Dash|S Long Morning|G Burning Barrels|H Six O\'Clock High|W Side by Side|B No Warning|A Crimson' },
-  { name: 'The Siege', map: 'highlands', ace: 'WARDEN', start: [-900, 4200, 8, 900], hours: [12, 21], intro: 'The Highland town is surrounded. You are the way out.', levels: 'B The Gates|S Hold Fast|H Break the Ring|T Narrow Window|W Lifeline|B Hammer Blow|G Last Rounds|R Smuggler\'s Run|S Stand Your Ground|A Warden' },
-  { name: 'Last Light', map: 'bay', ace: 'SERAPH', start: [-700, 5200, 6, 900], hours: [16.6, 18.6], intro: 'Home again. This is everything they have left. It is a lot.', levels: 'H The Final Push|R Needle\'s Eye|B Everything Falls|G Empty Rails|T Against the Sun|S One More Minute|W Old Friends|H No Way Back|B The Last Raid|A Seraph' },
+  { name: 'First Wings', maps: 'bjcfhejbce', ace: 'CINDER', hours: [9, 16], intro: 'Welcome, Kestrel One. We will start gently, and you will see a lot of country.', levels: 'H First Flight|R Ring Run|H Two Up|B Stop the Hauler|G Guns Only|H Cloud Break|R Island Hop|W Meet Juno|B City Shield|A Cinder' },
+  { name: 'Harbor Watch', maps: 'fjbchefjhb', ace: 'HALYARD', hours: [15, 18.2], intro: 'Vanta is testing every harbor on the map. Show them there are defenses.', levels: 'H Dock Patrol|B Low Tide|R Bridge Line|H Crosswind|T Quick Hands|G Iron Sights|W Shared Sky|S Hold the Harbor|B Heavy Cargo|A Halyard' },
+  { name: 'Ridge Runners', maps: 'jcfhbchfeh', ace: 'TALON', hours: [7, 14], intro: 'They are using rock and ridge as cover. Go and take it away.', levels: 'H Stone Teeth|R Canyon Needle|T Snow Line|H Echo Valley|B Over the Pass|G Close Quarters|R High Road|S Thin Air|W Rope Team|A Talon' },
+  { name: 'Night Shift', maps: 'befbchjfec', ace: 'NOCTURNE', hours: [19.4, 23.5], intro: 'Lights on, eyes open. They think we sleep.', levels: 'H Lights Out|B Blackout|H Moonrise|R Neon Circuit|G Muzzle Flash|S Graveyard Watch|T Before Midnight|W Two Lanterns|B Dark Freight|A Nocturne' },
+  { name: 'Open Water', maps: 'jbfchjbefj', ace: 'RIPTIDE', hours: [8, 17], intro: 'The fight has moved out to sea. Remember, the water hides you.', levels: 'H Blue Horizon|R Wave Skimmer|H Salt Spray|T Fast Current|B Coast Road|G Broadside|S Undertow|R Long Swell|W Convoy|A Riptide' },
+  { name: 'Iron Rain', maps: 'ehjfcbfhce', ace: 'ANVIL', hours: [10, 18.4], intro: 'Bombers, Kestrel. More than we have ever seen, and in every sky.', levels: 'B First Drops|H Clear the Escort|B Steady Rain|T Storm Front|R Thunder Road|B Cloudburst|G Hail|S Downpour|B Flood Line|A Anvil' },
+  { name: 'Ghost Squadron', maps: 'hefjcbfhef', ace: 'WRAITH', hours: [17.6, 21.5], intro: 'These pilots do not answer the radio, and they do not miss often.', levels: 'H Faint Signal|S Whispers|G Cold Trail|R Phantom Mile|H Four Shadows|W Not Alone|T Vanishing Point|B Silent Freight|H Haunted Sky|A Wraith' },
+  { name: 'Red Dawn', maps: 'bcjhfejbhc', ace: 'CRIMSON', hours: [5.4, 9], intro: 'They attack at first light. So do we.', levels: 'T Wake-Up Call|H Red Sky|B Sunrise Raid|R Morning Dash|S Long Morning|G Burning Barrels|H Six O\'Clock High|W Side by Side|B No Warning|A Crimson' },
+  { name: 'The Siege', maps: 'hfecjbfjch', ace: 'WARDEN', hours: [12, 21], intro: 'Every town is surrounded. You are the way out.', levels: 'B The Gates|S Hold Fast|H Break the Ring|T Narrow Window|W Lifeline|B Hammer Blow|G Last Rounds|R Smuggler\'s Run|S Stand Your Ground|A Warden' },
+  { name: 'Last Light', maps: 'fcejhfjehb', ace: 'SERAPH', hours: [16.6, 18.6], intro: 'This is everything they have left. It is a lot.', levels: 'H The Final Push|R Needle\'s Eye|B Everything Falls|G Empty Rails|T Against the Sun|S One More Minute|W Old Friends|H No Way Back|B The Last Raid|A Seraph' },
 ];
 export const COUNT = 100, SPAN = 10;
+const LETTER = { b: 'bay', j: 'jade', h: 'highlands', e: 'ember', f: 'frost', c: 'canyon' }, WHERE = CHAPTERS.map((c) => c.maps).join('');
+// Coming back to a map means another area of it, another direction to fly in from, and other weather.
+const FROM = [0.08, -0.95, 0.85, -0.42, 0.50, -1.25, 1.20, -0.15, 0.32, -0.72], SKY = [0, -0.10, 0.05, 0.02, -0.16, 0.07, -0.04];
+export function where(n) { const k = WHERE[n - 1]; let v = 0; for (let i = 0; i < n - 1; i++) if (WHERE[i] === k) v++; const t = FROM[(v * 3 + n) % FROM.length]; return { map: areaKey(LETTER[k], v), start: [Math.sin(t) * 5200, -700 + Math.cos(t) * 5200, -t * 57.3, 520 + (n * 137) % 420], cover: SKY[(n * 3 + v) % SKY.length] }; }
 export const clock = (s) => { s = Math.max(0, Math.ceil(s)); return `${s / 60 | 0}:${String(s % 60).padStart(2, '0')}`; };
 
 /** A wave of `k` fighters; darts (quick) and hammers (tough) join as levels rise. */
@@ -28,12 +33,12 @@ const size = (w) => w.reduce((a, l) => a + l.reduce((b, e) => b + e[1], 0), 0);
 
 export function level(n) {
   n = clamp(Math.round(n) || 1, 1, COUNT); const c = (n - 1) / SPAN | 0, i = (n - 1) % SPAN, C = CHAPTERS[c], s = (n - 1) / (COUNT - 1), row = C.levels.split('|')[i], kind = row[0];
-  const L = { n, c, i, s, kind, name: row.slice(2), chapter: C.name, map: C.map, start: C.start, hour: lerp(C.hours[0], C.hours[1], i / 9), waves: null, time: 0, keep: 0, ace: C.ace };
+  const L = { n, c, i, s, kind, name: row.slice(2), chapter: C.name, ...where(n), hour: lerp(C.hours[0], C.hours[1], i / 9), waves: null, time: 0, keep: 0, ace: C.ace };
   const many = Math.round(lerp(1, 13, Math.pow(s, 0.8)) + (n > 2 ? 0.6 : 0)), cap = Math.round(lerp(2, 6, s));
   if (kind === 'H') { L.waves = split(many, cap, n); L.goal = many > 1 ? `Shoot down all ${many} fighters` : 'Shoot down the fighter'; }
   if (kind === 'G') { const k = Math.max(1, Math.round(many * 0.6)); L.waves = split(k, Math.max(2, cap - 1), n); L.goal = `No missiles: shoot down ${k} with the gun`; }
   if (kind === 'T') { const k = Math.max(2, Math.round(many * 0.7)); L.waves = split(k, cap, n); L.time = Math.round((50 + k * lerp(34, 24, s)) / 5) * 5; L.goal = `Shoot down ${k} in ${clock(L.time)}`; }
-  if (kind === 'B') { const w = n < 15 ? 1 : n < 90 ? 2 : 3, b = Math.min(3, 1 + (s * 3.4 | 0)); L.keep = Math.round(lerp(40, 60, s) / 20) * 20; L.waves = Array.from({ length: w }, (_, j) => [['bomber', Math.max(1, b - (j ? 0 : w > 1 ? 1 : 0))], ...(n > 5 ? wing(Math.round(lerp(1, 2.4, s)), n) : [])]); L.goal = `Stop the bombers, keep the city above ${L.keep}%`; }
+  if (kind === 'B') { const w = n < 15 ? 1 : 2, b = Math.min(3, 1 + (s * 3.4 | 0)); L.keep = Math.round(lerp(40, 60, s) / 20) * 20; L.waves = Array.from({ length: w }, (_, j) => [['bomber', Math.max(1, b - (j ? 0 : w > 1 ? 1 : 0))], ...(n > 5 ? wing(Math.round(lerp(1, 2.4, s)), n) : [])]); L.goal = `Stop the bombers, keep the city above ${L.keep}%`; }
   if (kind === 'S') { L.time = Math.round(lerp(60, 150, s) / 10) * 10; L.foes = Math.round(lerp(2, 4, s)); L.goal = `Stay alive for ${clock(L.time)}`; L.kills = Math.round(lerp(2, 7, s)); }
   if (kind === 'W') { L.waves = split(Math.max(2, many), cap, n); L.goal = 'Keep Juno alive and clear the sky'; }
   if (kind === 'A') { L.waves = [...(n > 25 ? [wing(Math.round(lerp(1, 4, s)), n)] : []), [['ace', 1], ...(n > 15 ? wing(Math.round(lerp(1, 4, s)), n) : [])]]; L.goal = `Defeat the ace, ${C.ace[0] + C.ace.slice(1).toLowerCase()}`; }
@@ -50,7 +55,7 @@ export function level(n) {
 
 /** One-off flights for the Maps area, built from the same rules as the levels. */
 export function arena(kind, id, map) {
-  const race = kind === 'race', L = level(race ? 27 : 33); Object.assign(L, { n: 0, custom: kind, map: id, start: map.start, chapter: '', ace: 'VANTA ACE', name: race ? 'Ring Race' : 'Dogfight', seed: 1000 + map.id, par: 0 });
+  const race = kind === 'race', L = level(race ? 27 : 33); Object.assign(L, { n: 0, custom: kind, map: id, start: map.start, chapter: '', cover: 0, ace: 'VANTA ACE', name: race ? 'Ring Race' : 'Dogfight', seed: 1000 + map.id + map.area * 10, par: 0 });
   if (race) { L.rings = 10; L.chase = 0; L.goal = 'Fly through 10 rings as fast as you can'; } else { L.waves = [[['bandit', 2]], [['bandit', 2], ['dart', 1]], [['bandit', 1], ['dart', 1], ['ace', 1]]]; L.total = 8; L.goal = 'Three waves, then an ace'; L.stats.ace.name = 'VANTA ACE'; } return L;
 }
 
@@ -59,9 +64,13 @@ export function course(L, height, town = 1850) {
   let seed = (L.seed || L.n) * 7919 + 13; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
   const [x, z, deg, y0] = L.start, R = lerp(125, 72, L.s), gap = lerp(1500, 1150, L.s), bend = lerp(0.42, 0.95, L.s), clear = lerp(300, 130, L.s); let a = deg / 57.3, side = rnd() < 0.5 ? 1 : -1; const at = V(x, y0, z), pts = [at.clone()];
   for (let i = 0; i < L.rings; i++) {
-    if (rnd() < 0.6) side = -side; a += side * bend * (0.45 + 0.55 * rnd()); const home = Math.atan2(-at.x, at.z), out = Math.hypot(at.x, at.z); // compass bearing back to the middle
-    if (out > 5500) { const d = Math.atan2(Math.sin(home - a), Math.cos(home - a)); a += clamp(d, -bend, bend); }
-    const q = at.clone().add(V(Math.sin(a) * gap, 0, -Math.cos(a) * gap)); let h = 0; for (let k = 0; k <= 10; k++) { const X = lerp(at.x, q.x, k / 10), Z = lerp(at.z, q.z, k / 10); h = Math.max(h, height(X, Z) + clear, Math.hypot(X - 0, Z + 700) < town + 450 ? 520 : 0); if (k === 10) for (const [dx, dz] of [[250, 0], [-250, 0], [0, 250], [0, -250]]) h = Math.max(h, height(X + dx, Z + dz) + clear); }
+    if (rnd() < 0.6) side = -side; const home = Math.atan2(-at.x, at.z), out = Math.hypot(at.x, at.z), r1 = rnd(), r2 = rnd(); let best = null; // home: compass bearing back to the middle
+    for (const [s, m] of [[side, 0.45 + 0.55 * r1], [side, 0.3 + 0.3 * r2], [-side, 0.35 + 0.4 * r2], [-side, 0.8], [side, 1]]) { // of a few ways on, take the one with the lowest ground across a wide corridor
+      let b = a + s * bend * m; if (out > 5500) b += clamp(Math.atan2(Math.sin(home - b), Math.cos(home - b)), -bend, bend); const q = at.clone().add(V(Math.sin(b) * gap, 0, -Math.cos(b) * gap)), nx = Math.cos(b), nz = Math.sin(b); let h = 0;
+      for (let k = 0; k <= 12; k++) for (const w of [-260, -130, 0, 130, 260]) { const X = lerp(at.x, q.x, k / 10) + nx * w, Z = lerp(at.z, q.z, k / 10) + nz * w; h = Math.max(h, height(X, Z) + clear * (w ? 0.75 : 1), Math.hypot(X, Z + 700) < town + 450 ? 520 : 0); }
+      const cost = h + (best ? 45 : 0); if (!best || cost < best.cost) best = { q, h, b, s, cost };
+    }
+    const { q, h } = best; a = best.b; side = best.s;
     q.y = h + R + rnd() * lerp(120, 320, L.s); at.copy(q); pts.push(q);
   }
   for (let i = pts.length - 1; i > 0; i--) pts[i - 1].y = Math.max(pts[i - 1].y, pts[i].y - gap * 0.38); for (let i = 1; i < pts.length; i++) pts[i].y = Math.max(pts[i].y, pts[i - 1].y - gap * 0.38); // no walls to climb

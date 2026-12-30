@@ -69,7 +69,7 @@ export class Life {
   /** Move in after a change of map: new roads for the cars, open water for every ship that fits. */
   change(map) { this.map = map; this.roads(); this.settle(); this.reset(); }
   settle() {
-    const R = rng(5 + this.map.id); this.birds.visible = this.map.id !== 3; for (const s of this.ships) { s.off = true; s.sink = 0; }
+    const R = rng(5 + this.map.id + this.map.area * 31); this.birds.visible = this.map.id !== 3; for (const s of this.ships) { s.off = true; s.sink = 0; }
     for (const s of this.ships) for (let i = 0; i < 90; i++) { const at = i ? [(R() - 0.5) * 13000, -1500 + R() * 9500, R() * 6.28] : s.first; [s.x, s.z] = at; if (this.blocked(s, 0, 0) || (!s.small && [0, 1.6, 3.1, 4.7].filter((k) => this.blocked(s, at[2] + k, 380)).length > 1)) continue; s.home = at; s.off = false; break; }
   }
 

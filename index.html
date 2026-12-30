@@ -74,6 +74,7 @@
     </div>
     <div class="lv-info">
       <h3 id="lv-name"></h3>
+      <p id="lv-place"></p>
       <p id="lv-goal"></p>
       <ul id="lv-stars" class="goals"></ul>
       <p id="lv-best"></p>
@@ -89,6 +90,7 @@
     <div class="lv-info">
       <h3 id="mp-name"></h3>
       <p id="mp-note"></p>
+      <div id="mp-areas" class="opt" role="group" aria-label="Area"></div>
       <nav><button class="go" data-act="free">Free flight</button><button class="go" data-act="fight">Dogfight</button><button class="go" data-act="race">Ring race</button><button class="go" data-act="endless">Endless waves</button></nav>
       <dl id="mp-best"></dl>
     </div>
@@ -204,7 +206,7 @@
 </aside>
 
 <div id="fps" hidden></div>
-<div id="travel" role="status" hidden><p>Flying to</p><h2 id="travel-name"></h2><p id="travel-note"></p></div>
+<div id="travel" role="status" hidden><p>Flying to</p><h2 id="travel-name"></h2><p id="travel-map"></p><p id="travel-note"></p></div>
 <div id="loading"><h1>Kestrel <br>Strike</h1><div class="track"><i id="load-bar"></i></div><p id="load-text">Loading</p></div>
 <script type="module" src="/src/main.js"></script>
 </body>
