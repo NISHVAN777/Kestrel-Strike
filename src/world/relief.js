@@ -5,12 +5,12 @@ vec2 stacks(vec2 p, float S, float share, vec2 rad, vec2 tall, float steep, floa
 const RELIEF = [/* bay */ /* glsl */ `
 float landMask(vec2 p){
   vec2 w = p + 900.*vec2(fbm(p/3800.,4), fbm(p/3800.+40.,4));
-  float l = blob(w, vec2(-600.,-8300.), vec2(10500.,6300.));
-  l = max(l, blob(w, vec2(9300.,3600.), vec2(3000.,2300.)));
-  l = max(l, blob(w, vec2(-8800.,3300.), vec2(2700.,3300.)));
-  l = max(l, blob(w, vec2(4900.,10200.), vec2(2300.,1700.)));
-  l = max(l, blob(w, vec2(-3800.,9800.), vec2(1500.,2100.)));
-  l = max(l, blob(w, vec2(4500.,-500.), vec2(1150.,900.))*.55);
+  float l = blob(w, vec2(MAINX,-8300.), vec2(10500.,6300.));
+  l = max(l, blob(w, vec2(9300.,3600.)+ISLE, vec2(3000.,2300.)));
+  l = max(l, blob(w, vec2(-8800.,3300.)-ISLE, vec2(2700.,3300.)));
+  l = max(l, blob(w, vec2(4900.,10200.)-ISLE*1.6, vec2(2300.,1700.)));
+  l = max(l, blob(w, vec2(-3800.,9800.)+ISLE*1.4, vec2(1500.,2100.)));
+  l = max(l, blob(P0+w-p, vec2(4500.,-500.), vec2(1150.,900.))*.55);
   return l + .16*fbm(p/1500.,6);
 }
 float relief(vec2 p){
@@ -39,7 +39,7 @@ float relief(vec2 p){
 float cone(vec2 p, vec2 c, float R, float H, float rim){ float r=length(p-c), x=max(0.,1.-r/R); float h=H*pow(x,2.1); float top=H*pow(1.-rim/R,2.1); if(r<rim) h=top-min((rim-r)*1.15,rim*.62); return h-115.*(1.-smoothstep(0.,.15,x)); }
 float relief(vec2 p){
   vec2 w = p + 460.*vec2(fbm(p/2100.,4), fbm(p/2100.+30.,4)); float h = cone(w,vec2(-300.,-7900.),8600.,3900.,560.);
-  h = max(h, cone(w,vec2(8300.,2600.),3000.,1150.,260.)); h = max(h, cone(w,vec2(-8500.,2300.),3300.,1300.,300.)); h = max(h, cone(w,vec2(-4300.,9500.),2100.,560.,190.)); h = max(h, cone(w,vec2(5600.,10100.),2500.,760.,210.));
+  h = max(h, cone(w,vec2(8300.,2600.)+ISLE,3000.,1150.,260.)); h = max(h, cone(w,vec2(-8500.,2300.)-ISLE,3300.,1300.,300.)); h = max(h, cone(w,vec2(-4300.,9500.)+ISLE*1.8,2100.,560.,190.)); h = max(h, cone(w,vec2(5600.,10100.)-ISLE*1.5,2500.,760.,210.));
   float up = smoothstep(4.,420.,h); return h + (ridged(w/1500.+4.)-.32)*330.*up + 26.*fbm(p/420.,5)*up;
 }`, /* frost */ /* glsl */ `
 float relief(vec2 p){
@@ -57,8 +57,10 @@ float relief(vec2 p){
   float gulf = smoothstep(2900.,4300.,p.y+900.*fbm(p/1900.+5.,4)); vec2 n = stacks(p,1900.,.5,vec2(.07,.17),vec2(120.,420.),.72,.22,15.); return mix(h, max(-62.+10.*fbm(p/900.,3), n.x>0.?n.x:-1e3), gulf);
 }`];
 
+/** What separates the areas of one map; passed as uniforms so that they share one compiled shader. */
+export const areaUniforms = (m) => ({ TOWN: m.town, SHIFT: [m.area * 37.7, m.area * -21.3], MAINX: [-600, 3600, -4800, 1500][m.area], ISLE: [[0, 0], [-1500, 1300], [900, -1700], [-2300, -900]][m.area], SEEDS: m.area * 113, FLIP: m.area & 1 && ![0, 3].includes(m.id) ? -1 : 1, TURN: [Math.cos(m.turn), Math.sin(m.turn)] });
 export const height = (m) => /* glsl */ `
-#define TOWN ${m.town.toFixed(1)}
+uniform float TOWN, MAINX, SEEDS, FLIP; uniform vec2 SHIFT, ISLE, TURN; vec2 P0; // TURN swings the mountains round the town, P0 is the point before that
 float ridged(vec2 p){
   float s=0., a=.5, prev=1.; mat2 m=mat2(1.62,1.18,-1.18,1.62);
   for(int i=0;i<10;i++){ float n=1.-abs(gnoise(p))*1.25; n=max(n,0.); n*=n; s+=n*a*prev; prev=clamp(n*1.25,.22,1.); a*=.5; p=m*p+vec2(31.7,-11.3); }
@@ -66,9 +68,13 @@ float ridged(vec2 p){
 }
 float blob(vec2 p, vec2 c, vec2 r){ return 1.-length((p-c)/r); }
 ${CELLS}
+// the area: another corner of the same endless noise, mirrored every other time
+#define fbm(q,o) fbm((q)+SHIFT,o)
+#define ridged(q) ridged((q)+SHIFT)
+#define stacks(a,b,c,d,e,f,g,s) stacks(a,b,c,d,e,f,g,(s)+SEEDS)
 ${RELIEF[m.id]}
 float terrain(vec2 p){
-  float h = relief(p), d = length(p-CITY_C);
+  P0 = p; vec2 rel = CITY_C+mat2(TURN.x,-TURN.y,TURN.y,TURN.x)*(p-CITY_C); float h = relief(vec2(rel.x*FLIP,rel.y)), d = length(p-CITY_C);
   vec2 cd = (p-CITY_C)/max(d,1.); float coast = TOWN+30.+430.*smoothstep(-.06,.42,fbm(cd*1.9+7.,3)+.10*fbm(p/160.,3)); // headlands and coves around the town
   float park = 10.5+16.*max(0.,fbm(p/420.+3.,3)+.12)*smoothstep(TOWN+40.,TOWN+160.,d); park = mix(7.,park,smoothstep(TOWN+20.,TOWN+60.,d));
   h = h>7. ? mix(h, 7., smoothstep(TOWN+${m.id === 5 ? '700' : '1250'}.,TOWN+50.,d)) : mix(h, park, smoothstep(coast,coast-55.,d));

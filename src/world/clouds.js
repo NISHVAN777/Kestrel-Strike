@@ -65,7 +65,7 @@ export class Clouds {
             vec3 q=p; for(int l=0;l<LS;l++){ if(l>2&&T<.4) break; q+=uSunDir*s; od+=density(q,l<2&&LS>3,false)*s; s*=1.75; }
             float tau=od*sig; float lt=0., aa=1., bb=1., cc=1.; for(int n=0;n<3;n++){ lt+=aa*exp(-tau*bb)*mix(hg(mu,.72*cc),hg(mu,-.18*cc),.35); aa*=.62; bb*=.24; cc*=.5; }
             float h=clamp((p.y-CLOUD_B)/(CLOUD_T-CLOUD_B),0.,1.); float powder=1.-.62*exp(-d*5.);
-            vec3 S=uSunColor*lt*4.*powder+mix(amb0*.8,amb1,h*h*.6+h*.4)*(.42+.58*(1.-d)); S*=uCloudTint; if(MAPID==3){ vec2 cr=p.xz-vec2(-300.,-7900.); S+=vec3(1.5,.34,.05)*exp(-dot(cr,cr)/2.6e7)*(1.-h)*(1.-h)*(.35+.65*uNight); } // ash lit from below by the crater
+            vec3 S=uSunColor*lt*4.*powder+mix(amb0*.8,amb1,h*h*.6+h*.4)*(.42+.58*(1.-d)); S*=uCloudTint; if(MAPID==3){ vec2 cr=p.xz-uCrater; S+=vec3(1.5,.34,.05)*exp(-dot(cr,cr)/2.6e7)*(1.-h)*(1.-h)*(.35+.65*uNight); } // ash lit from below by the crater
             float st=min(dt,t1-t+dt*.5); float e=exp(-d*sig*st); L+=T*(1.-e)*S; ws+=T*(1.-e); wd+=T*(1.-e)*t; T*=e; t+=dt;
           } else { empty++; t+=dt*(empty>2?1.7:1.); }
         }

@@ -18,4 +18,21 @@ const LOOK = {
   canyon: { mist: [0.00006, 170], swell: 0.34, cloud: [2300, 3600, 0.95], tint: [1.04, 0.99, 0.93], ground: [0.44, 0.22, 0.12], dust: [0.66, 0.37, 0.21], beam: 1.4, grade: [[1, 0.95, 1.03], [1.10, 1, 0.86], 1.32], lens: 2, humid: 0.45, trail: 6500, fall: 'sand', paint: { base: '#cbaa80', dark: '#7f5237', mid: '#a67c56', accent: '#12867f' } },
 };
 for (const k in MAPS) Object.assign(MAPS[k], LOOK[k], MAPS[k].fall ? { fall: MAPS[k].fall } : {});
-export const mapOf = (k) => (Object.hasOwn(MAPS, k) ? k : 'bay');
+
+// Every map has four areas: the same kind of country with other islands, valleys and another town. Their keys are the map's name plus nothing, b, c or d.
+const AREAS = {
+  bay: ['Kestrel City', 'Lantern Point', 'Old Harbor', 'Gull Sands'], jade: ['Jade Town', 'Twin Sisters', 'Pearl Channel', 'Monkey Teeth'], highlands: ['Amberlake', 'Copperwood', 'Stag Water', 'Harvest Pass'],
+  ember: ['Cinder Port', 'Black Shore', 'Furnace Bay', 'Ashfall'], frost: ['Northwatch', 'Broken Ice', 'Whitefang Fjord', 'Silent Sound'], canyon: ['Redrock', 'Snake River', 'Coyote Mesa', 'Painted Gorge'],
+};
+const TURNS = [0, 1.15, -1.1, 0.5]; // radians the mountains are swung round the town, per area
+const TOWN = [1, 0.86, 1.1, 0.74], CORE = [1, 0.7, 1.2, 0.5], AIR = [0, -0.05, 0.05, -0.02], made = {};
+export const areaKey = (id, n) => id + ['', 'b', 'c', 'd'][n & 3], baseOf = (key) => (Object.hasOwn(MAPS, key) ? key : key.slice(0, -1)), areaOf = (key) => (Object.hasOwn(MAPS, key) ? 0 : ' bcd'.indexOf(key.at(-1)));
+/** A usable key, whatever a save contains. */
+export const mapOf = (key) => { const k = typeof key === 'string' ? key : ''; return Object.hasOwn(MAPS, k) || (Object.hasOwn(MAPS, k.slice(0, -1)) && 'bcd'.includes(k.at(-1))) ? k : 'bay'; };
+export const areaNames = (id) => AREAS[id];
+/** Everything about one area of one map. */
+export function place(key) {
+  key = mapOf(key); if (made[key]) return made[key]; const base = baseOf(key), n = areaOf(key), M = MAPS[base], turn = [0, 3, 4].includes(M.id) ? TURNS[n] : 0, c = Math.cos(turn), s = Math.sin(turn);
+  const plume = M.plume && [c * M.plume[0] - s * (M.plume[2] + 700), M.plume[1], -700 + s * M.plume[0] + c * (M.plume[2] + 700)]; // the crater turns with its mountain
+  return (made[key] = { ...M, turn, plume, key, base, area: n, areaName: AREAS[base][n], town: M.bridge ? M.town : Math.round(M.town * TOWN[n]), core: M.core * CORE[n], seed: M.seed + n * 97, cover: M.cover + AIR[n] });
+}
