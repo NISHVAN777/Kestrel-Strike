@@ -19,7 +19,7 @@ export class Pipeline {
     R.autoClear = false; R.toneMapping = THREE.NoToneMapping; R.outputColorSpace = THREE.LinearSRGBColorSpace; R.info.autoReset = false;
     R.shadowMap.enabled = true; R.shadowMap.type = THREE.PCFShadowMap;
     this.dyn = 1; this.auto = true; this.frame = 0; this.ms = 16; this.cool = 0;
-    this.exposure = { value: 1 }; this.fxParams = { hurt: { value: 0 }, bars: { value: 0 }, boost: { value: 0 }, wet: { value: 0 }, drip: { value: 0 }, fade: { value: 1 }, lo: { value: new THREE.Vector3(0.94, 1, 1.06) }, hi: { value: new THREE.Vector3(1.04, 1, 0.95) }, sat: { value: 1.22 }, lens: { value: 0 }, beam: { value: 1 }, haze: { value: new THREE.Vector4() }, hazeK: { value: new THREE.Vector2(0.1, 0) } };
+    this.exposure = { value: 1 }; this.fxParams = { hurt: { value: 0 }, bars: { value: 0 }, boost: { value: 0 }, wet: { value: 0 }, drip: { value: 0 }, fade: { value: 1 }, lo: { value: new THREE.Vector3(0.94, 1, 1.06) }, hi: { value: new THREE.Vector3(1.04, 1, 0.95) }, sat: { value: 1.22 }, lens: { value: 0 }, beam: { value: 1 }, bright: { value: 1 }, haze: { value: new THREE.Vector4() }, hazeK: { value: new THREE.Vector2(0.1, 0) } };
     this.materials(); this.setQuality('medium');
   }
 
@@ -63,7 +63,7 @@ const int N=16;
     // Anamorphic streak: bright-pass squeezed horizontally, then blurred only along x at growing radius.
     this.bright = passMaterial(/* glsl */ `in vec2 vUv; out vec4 o; uniform sampler2D t,tWide; uniform float uExp; void main(){ vec3 c=max(textureLod(t,vUv,0.).rgb-textureLod(tWide,vUv,0.).rgb*1.5,0.)*uExp; float l=max(c.r,max(c.g,c.b)); o=vec4(min(c*smoothstep(4.,14.,l),vec3(26.)),1.); }`, { t: { value: null }, tWide: { value: null }, /* only points of light streak, not whole bright areas */ uExp: this.exposure });
     this.streak = passMaterial(/* glsl */ `in vec2 vUv; out vec4 o; uniform sampler2D t; uniform float uStep; void main(){ vec3 c=vec3(0); float w=0.; for(int i=-4;i<=4;i++){ float k=exp(-float(i*i)*.11); c+=textureLod(t,vUv+vec2(float(i)*uStep,0.),0.).rgb*k; w+=k; } o=vec4(c/w*1.6,1.); }`, { t: { value: null }, uStep: { value: 0 } });
-    this.final = passMaterial(/* glsl */ `in vec2 vUv; out vec4 o; uniform sampler2D tScene,tBloom,tStreak,tRays; uniform float uExp,uHurt,uBars,uBoost,uFade,uAsp,uRay,uIris,uWet,uDrip; uniform vec2 uPx,uSun,uHazeK; uniform vec4 uHaze; uniform sampler2D tShaft; uniform vec3 uLo,uHi; uniform float uSat,uLens,uBeam;
+    this.final = passMaterial(/* glsl */ `in vec2 vUv; out vec4 o; uniform sampler2D tScene,tBloom,tStreak,tRays; uniform float uExp,uHurt,uBars,uBoost,uFade,uAsp,uRay,uIris,uWet,uDrip; uniform vec2 uPx,uSun,uHazeK; uniform vec4 uHaze; uniform sampler2D tShaft; uniform vec3 uLo,uHi; uniform float uSat,uLens,uBeam,uBright;
 #ifdef LITE
 #define SHARP .7
 #define GRAIN .009
@@ -109,10 +109,10 @@ const int N=16;
         vec3 gh=vec3(0); vec2 m=.5-c; for(int i=0;i<4;i++){ float k=float[4](.45,.8,-.35,1.35)[i]; vec2 q=.5-c*k; vec3 g=textureLod(tStreak,q,0.).rgb/uExp; gh+=g*vec3[4](vec3(.2,.5,1.),vec3(.9,.35,.2),vec3(.2,.8,.6),vec3(.5,.3,1.))[i]*smoothstep(.55,.1,length(q-.5)); } col+=gh*.018;
 #endif
         col*=uExp*uIris; col*=1.-.32*smoothstep(.16,.7,dot(c*vec2(.95,.85),c*vec2(.95,.85))*2.);
-        col=aces(col*1.3); float g=dot(col,vec3(.25,.6,.15)); col=mix(vec3(g),col,uSat); col=mix(col,col*uLo,(1.-g)*.6); col=mix(col,col*uHi,g*.6);
+        col=aces(col*1.3*uBright); float g=dot(col,vec3(.25,.6,.15)); col=mix(vec3(g),col,uSat); col=mix(col,col*uLo,(1.-g)*.6); col=mix(col,col*uHi,g*.6);
         col=mix(col,vec3(.55,.02,.01)*(g+.15),uHurt*smoothstep(.05,.4,r2)); col=pow(max(col,0.),vec3(1./2.2));
         col+=(hash12(gl_FragCoord.xy+fract(uTime)*913.)-.5)*GRAIN; col*=step(uBars,vUv.y)*step(vUv.y,1.-uBars); o=vec4(col*uFade,1.); }`,
-      { tScene: { value: null }, tBloom: { value: null }, tStreak: { value: null }, tRays: { value: null }, uExp: this.exposure, uHurt: this.fxParams.hurt, uBars: this.fxParams.bars, uBoost: this.fxParams.boost, uWet: this.fxParams.wet, uDrip: this.fxParams.drip, uFade: this.fxParams.fade, uHaze: this.fxParams.haze, uHazeK: this.fxParams.hazeK, uLo: this.fxParams.lo, uHi: this.fxParams.hi, uSat: this.fxParams.sat, uLens: this.fxParams.lens, uBeam: this.fxParams.beam, tShaft: { value: null }, uAsp: { value: 1 }, uRay: { value: 0 }, uIris: { value: 1 }, uPx: { value: new THREE.Vector2() }, uSun: { value: new THREE.Vector2() } });
+      { tScene: { value: null }, tBloom: { value: null }, tStreak: { value: null }, tRays: { value: null }, uExp: this.exposure, uHurt: this.fxParams.hurt, uBars: this.fxParams.bars, uBoost: this.fxParams.boost, uWet: this.fxParams.wet, uDrip: this.fxParams.drip, uFade: this.fxParams.fade, uHaze: this.fxParams.haze, uHazeK: this.fxParams.hazeK, uLo: this.fxParams.lo, uHi: this.fxParams.hi, uSat: this.fxParams.sat, uLens: this.fxParams.lens, uBeam: this.fxParams.beam, uBright: this.fxParams.bright, tShaft: { value: null }, uAsp: { value: 1 }, uRay: { value: 0 }, uIris: { value: 1 }, uPx: { value: new THREE.Vector2() }, uSun: { value: new THREE.Vector2() } });
   }
 
   setQuality(name) { this.q = QUALITY[name]; this.qName = name; this.dyn = 1; this.level = 0; this.trial = null; this.cool = 2; this.dirty = true; setLite(!!this.q.lite); this.rung ??= 2; this.wait = 3; this.calm = 0; this.capped = false; if (this.q.lite) this.climb(this.rung); else shared.uRich.value = 0; }
