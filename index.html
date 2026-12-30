@@ -35,14 +35,10 @@
     <button data-act="levels">Levels <small id="lv-count"></small></button>
     <button data-act="maps">Maps <small>fly anywhere</small></button>
     <button data-act="mission">Story mission</button>
+    <button data-act="settings">Settings</button>
     <button data-act="controls">Controls</button>
     <button data-act="account" id="go-account"><span id="who-label">Sign in</span> <small id="who">to save online</small></button>
   </nav>
-  <div class="opts">
-    <span>Light</span><div class="opt opt-time"></div>
-    <span>Graphics</span><div class="opt opt-quality"></div>
-    <span>Sound</span><div class="opt opt-sound"></div>
-  </div>
   <dl id="controls" hidden>
     <div class="t"><dt>Left thumb</dt><dd>Drag to steer</dd></div>
     <div class="t"><dt>Gun</dt><dd>Hold to shoot</dd></div>
@@ -127,15 +123,41 @@
   </div>
 </section>
 
+<section id="settings" class="panel" hidden>
+  <header><button data-act="settled">Back</button><h2>Settings</h2><button id="st-reset" data-act="defaults">Reset all</button></header>
+  <div class="st">
+    <fieldset><legend>Sound</legend>
+      <label for="s-all">Volume</label><input id="s-all" type="range" data-set="all"><output data-of="all"></output>
+      <label for="s-fx">Effects</label><input id="s-fx" type="range" data-set="fx"><output data-of="fx"></output>
+      <label for="s-bed">Engine and background</label><input id="s-bed" type="range" data-set="bed"><output data-of="bed"></output>
+      <span id="l-mute">Mute everything</span><button type="button" role="switch" data-set="mute" aria-labelledby="l-mute"></button>
+    </fieldset>
+    <fieldset><legend>Controls</legend>
+      <label for="s-steer">Steering speed</label><input id="s-steer" type="range" data-set="steer"><output data-of="steer"></output>
+      <span id="l-invert">Flip up and down</span><button type="button" role="switch" data-set="invert" aria-labelledby="l-invert"></button>
+      <label class="t" for="s-size">Button size</label><input class="t" id="s-size" type="range" data-set="size"><output class="t" data-of="size"></output>
+      <span class="t" id="l-lefty">Left-handed buttons</span><button class="t" type="button" role="switch" data-set="lefty" aria-labelledby="l-lefty"></button>
+      <span class="t buzz" id="l-buzz">Vibration</span><button class="t buzz" type="button" role="switch" data-set="buzz" aria-labelledby="l-buzz"></button>
+    </fieldset>
+    <fieldset><legend>Picture</legend>
+      <label for="s-bright">Brightness</label><input id="s-bright" type="range" data-set="bright"><output data-of="bright"></output>
+      <label for="s-shake">Camera shake</label><input id="s-shake" type="range" data-set="shake"><output data-of="shake"></output>
+      <span id="l-fps">Show frame rate</span><button type="button" role="switch" data-set="fps" aria-labelledby="l-fps"></button>
+      <span>Graphics</span><div class="opt opt-quality"></div>
+      <span>Time of day</span><div class="opt opt-time"></div>
+    </fieldset>
+  </div>
+</section>
+
 <section id="pause" class="panel" hidden>
   <h2>Paused</h2>
   <p class="kept">Your progress is saved.</p>
   <nav>
     <button class="go" id="resume" data-act="resume">Resume</button>
+    <button data-act="settings">Settings</button>
     <button data-act="restart">Restart</button>
     <button data-act="menu">Main menu</button>
   </nav>
-  <div class="opts"><span>Light</span><div class="opt opt-time"></div><span>Graphics</span><div class="opt opt-quality"></div><span>Sound</span><div class="opt opt-sound"></div></div>
 </section>
 
 <section id="end" class="panel" hidden>
@@ -181,6 +203,7 @@
   <i id="guide-bar"></i>
 </aside>
 
+<div id="fps" hidden></div>
 <div id="travel" role="status" hidden><p>Flying to</p><h2 id="travel-name"></h2><p id="travel-note"></p></div>
 <div id="loading"><h1>Kestrel <br>Strike</h1><div class="track"><i id="load-bar"></i></div><p id="load-text">Loading</p></div>
 <script type="module" src="/src/main.js"></script>

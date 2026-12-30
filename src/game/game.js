@@ -16,7 +16,7 @@ const DEEP = -14; // sea floor must be at least this low to dive
 
 export class Game {
   constructor(world, id, map) {
-    Object.assign(this, world); this.setMap(id, map); this.crafts = []; this.bullets = []; this.missiles = []; this.pool = { bandit: [], dart: [], hammer: [], ace: [], bomber: [], wing: [] };
+    Object.assign(this, world); this.prefs = { steer: 1, invert: false, shake: 1, buzz: false }; this.setMap(id, map); this.crafts = []; this.bullets = []; this.missiles = []; this.pool = { bandit: [], dart: [], hammer: [], ace: [], bomber: [], wing: [] };
     this.player = new Craft('player', this, true); this.cmd = { pitch: 0, roll: 0, yaw: 0, throttle: 0.6, ab: 0, brake: 0 };
     this.aim = V(0, 0, -1); this.camDir = V(0, 0, -1); this.camUp = V(0, 1, 0); this.view = 0; this.shake = 0; this.mode = 'menu'; this.time = 0; this.radio = []; this.reset(); this.toMenu();
   }
@@ -93,14 +93,14 @@ export class Game {
     const kp = input.axis(['ArrowUp'], ['ArrowDown']), kr = input.axis(['KeyA', 'ArrowLeft'], ['KeyD', 'ArrowRight']), ky = input.axis(['KeyQ'], ['KeyE']); p.throttle = clamp(p.throttle + input.axis(['KeyS'], ['KeyW']) * dt * 0.7, 0, 1); c.throttle = p.throttle;
     c.ab = input.k.has('ShiftLeft') || input.k.has('ShiftRight') || pad?.ab ? 1 : 0; c.brake = input.k.has('ControlLeft') || input.k.has('KeyB') || pad?.brake ? 1 : 0; if (c.ab) c.brake = 0;
     // mouse moves an aim point on the sky; the flight computer chases it
-    const cr = t1.crossVectors(this.camDir, this.camUp).normalize(), sens = 0.00165; let mx = input.dx * sens, my = input.dy * sens;
-    if (!input.locked && input.seen) { const f = (v) => Math.sign(v) * smooth(0.06, 0.8, Math.abs(v)); mx = f(input.mx) * 1.25 * dt; my = f(input.my) * 1.05 * dt; }
+    const cr = t1.crossVectors(this.camDir, this.camUp).normalize(), sens = 0.00165 * this.prefs.steer, flip = this.prefs.invert ? -1 : 1; let mx = input.dx * sens, my = input.dy * sens * flip;
+    if (!input.locked && input.seen) { const f = (v) => Math.sign(v) * smooth(0.06, 0.8, Math.abs(v)); mx = f(input.mx) * 1.25 * dt * this.prefs.steer; my = f(input.my) * 1.05 * dt * this.prefs.steer * flip; }
     this.aim.applyQuaternion(qa.setFromAxisAngle(this.camUp, -mx)).applyQuaternion(qa.setFromAxisAngle(cr, -my)); this.aim.y = clamp(this.aim.y, -0.985, 0.985); this.aim.normalize();
     if (this.sub) { this.swim(dt, input, kr + (pad?.x || 0)); return; }
     this.air = Math.min(AIR, this.air + dt * 0.5); this.unseen = Math.max(0, this.unseen - dt); this.grace -= dt; this.wetCam -= dt; this.drip = Math.max(0, this.drip - dt / 1.3);
     const ang = this.aim.angleTo(p.fwd); if (ang > 1.25) this.aim.lerp(p.fwd, 1 - 1.25 / ang).normalize();
     p.steer(this.aim, c); const manual = kp || kr || ky || (pad && (pad.x || pad.y || pad.yaw));
-    if (manual) { const px = pad ? pad.x : 0, py = pad ? pad.y : 0; c.pitch = clamp(kp + py, -1, 1) || (kr || px ? 0 : c.pitch); c.roll = clamp(kr + px, -1, 1) || (kp || py ? 0 : c.roll); c.yaw = clamp(ky + (pad?.yaw || 0), -1, 1); if (!kr && !px && ky) c.roll = 0; this.aim.lerp(p.fwd, 1 - Math.exp(-7 * dt)).normalize(); this.manual = 0.35; }
+    if (manual) { const px = pad ? pad.x : 0, py = pad ? pad.y * flip : 0; c.pitch = clamp(kp + py, -1, 1) || (kr || px ? 0 : c.pitch); c.roll = clamp(kr + px, -1, 1) || (kp || py ? 0 : c.roll); c.yaw = clamp(ky + (pad?.yaw || 0), -1, 1); if (!kr && !px && ky) c.roll = 0; this.aim.lerp(p.fwd, 1 - Math.exp(-7 * dt)).normalize(); this.manual = 0.35; }
     else if ((this.manual = (this.manual || 0) - dt) > 0) this.aim.lerp(p.fwd, 1 - Math.exp(-5 * dt)).normalize();
     // leaving the combat area bends the aim point home
     const far = Math.max(Math.abs(p.p.x), Math.abs(p.p.z)); this.bounds = far > 14000 || p.p.y > 9500 ? 1 : 0; if (this.bounds) { t2.set(0, 2500, 0).sub(p.p).normalize(); this.aim.lerp(t2, dt * 0.9).normalize(); }
@@ -209,9 +209,11 @@ export class Game {
     });
   }
   damage(c, d, by) {
-    if (c.dead || (c === this.player && this.sub)) return; c.hp -= d; if (c === this.player) { this.hurt = Math.min(1, this.hurt + d * 0.035); this.shake = Math.max(this.shake, 0.25 + d * 0.02); this.audio.struck(d); }
+    if (c.dead || (c === this.player && this.sub)) return; c.hp -= d; if (c === this.player) { this.hurt = Math.min(1, this.hurt + d * 0.035); this.shake = Math.max(this.shake, 0.25 + d * 0.02); this.audio.struck(d); this.buzz(d > 9 ? 120 : 25); }
     if (c.hp <= 0) { if (c === this.player) this.die(); else { c.dead = true; c.dying = c.type === 'bomber' ? 3.2 : rand(0.2, 2.2); c._cmd = { pitch: -0.35, roll: rand(-1, 1) > 0 ? 0.9 : -0.9, yaw: 0, throttle: 0.2, ab: 0, brake: 0 }; this.particles.explosion(c.p, c.v, 0.7); this.debris.throw(c.p, 14, 60, 0.45, TINT.metal, { v: c.v, trail: 0.5 }); this.bang(c.p, 0.7); if (c.type === 'wing') { this.wing = null; this.junoLost = true; this.say('OVERWATCH', 'Juno has ejected. Good chute, good chute.'); } if (by === this.player) { this.kills++; this.score += c.t.score || 0; this.killT = 1.6; this.audio.kill(); this.killName = c.t.name; this.player.hp = Math.min(100, this.player.hp + 8); } } }
   }
+  /** A short vibration on phones that have it. */
+  buzz(ms) { if (this.prefs.buzz && this.time > (this.buzzed || 0)) { this.buzzed = this.time + 0.12; navigator.vibrate?.(ms); } }
   /** Distance to a point and which side it is on, as heard from the camera. */
   hear(p) { const C = this.camera, e = C.matrixWorld.elements, x = p.x - C.position.x, y = p.y - C.position.y, z = p.z - C.position.z, d = Math.hypot(x, y, z) || 1; return { d, pan: (x * e[0] + y * e[1] + z * e[2]) / d * 0.85 }; }
   /** What the background sound needs to know. */
@@ -250,7 +252,7 @@ export class Game {
     this.fireT = (this.fireT || 0) + dt * 60; const beats = Math.min(3, this.fireT | 0); this.fireT -= beats; this.fires = this.fires.filter((f) => { f.t -= dt; if (f.t <= 0 || (f.ship && f.ship.sink > 45)) return false; if (f.ship) { const s = f.ship, c = Math.cos(s.a), q = Math.sin(s.a); f.p.set(s.x + f.l.x * c - f.l.z * q, Math.max(1, s.p.y + f.l.y), s.z + f.l.x * q + f.l.z * c); } const k = f.s * Math.min(1, f.t / 12); for (let i = 0; i < beats; i++) { if (Math.random() < 0.42) F.emit(P.FIRE, f.p.x + rand(-6, 6) * k, f.p.y + rand(-1, 2), f.p.z + rand(-6, 6) * k, rand(-1, 3), rand(5, 13), rand(-2, 2), rand(0.7, 1.4), 3 * k, 8 * k); if (Math.random() < 0.17) F.emit(P.SMOKE, f.p.x + rand(-5, 5), f.p.y + 4, f.p.z + rand(-5, 5), rand(3, 9), rand(15, 28), rand(1, 5), 9, 6 * k, 42 * k); if (Math.random() < 0.05) F.emit(P.SPARK, f.p.x, f.p.y + 3, f.p.z, rand(-6, 9), rand(12, 30), rand(-6, 6), 1.6, 0.16, 0.05); } return true; });
   }
   blow(c) { const heavy = c.type === 'bomber'; this.particles.explosion(c.p, c.v, heavy ? 2 : 1.25); this.debris.breakUp(c); this.debris.throw(c.p, heavy ? 44 : 24, 85, 0.6, [TINT.metal, TINT.burnt], { v: t1.copy(c.v).multiplyScalar(0.7).clone(), trail: 0.45 }); if (heavy) this.echo(c.p, 3, 1.6); this.bang(c.p, heavy ? 2 : 1.25, c.p.y < Math.max(this.terrain.height(c.p.x, c.p.z), 0) + 40 || this.cityObj.touch(c.p, 8) ? 'crash' : 'air'); c.dying = 0; c.gone = true; }
-  die() { const p = this.player; if (p.dead) return; p.dead = true; p.hp = 0; this.particles.explosion(p.p, p.v, 1.6); this.debris.breakUp(p); this.debris.throw(p.p, 26, 85, 0.6, [TINT.metal, TINT.burnt], { v: t1.copy(p.v).multiplyScalar(0.6).clone(), trail: 0.5 }); this.bang(p.p, 1.6, 'self'); this.shake = 1.2; p.hide(); if (this.mode === 'free') { this.respawnT = 3; return; } this.finish(false, 'Kestrel down', 'Your jet was lost over the bay.'); }
+  die() { const p = this.player; if (p.dead) return; p.dead = true; p.hp = 0; this.particles.explosion(p.p, p.v, 1.6); this.debris.breakUp(p); this.debris.throw(p.p, 26, 85, 0.6, [TINT.metal, TINT.burnt], { v: t1.copy(p.v).multiplyScalar(0.6).clone(), trail: 0.5 }); this.bang(p.p, 1.6, 'self'); this.buzz([200, 60, 320]); this.shake = 1.2; p.hide(); if (this.mode === 'free') { this.respawnT = 3; return; } this.finish(false, 'Kestrel down', 'Your jet was lost over the bay.'); }
   finish(win, title, text) { if (this.result) return; if (win) this.audio.win(); else this.audio.lose(); const acc = this.shots ? Math.round(this.hits / this.shots * 100) : 0; if (win) this.score += this.city * 10; this.result = { win, title, text, stats: [['Score', this.score], ['Kills', this.kills], ['Gun accuracy', acc + '%'], ['City integrity', this.city + '%'], ...(this.mode === 'endless' ? [['Wave', this.wave]] : [])] }; if (this.level) this.result.stats = [['Score', this.score], ['Kills', this.kills], ['Time', clock(this.clock)], ['Airframe', Math.max(0, Math.ceil(this.player.hp))], ...(this.level.keep ? [['City', this.city + '%']] : [])]; this.endT = win ? 4 : 3; }
 
   collide() {
@@ -286,9 +288,9 @@ export class Game {
     else { const k = this.view === 2 ? 1.9 : 1, d = look ? t3.copy(this.camDir).negate().addScaledVector(p.right, 0.45).normalize() : this.camDir; C.position.copy(p.p).addScaledVector(d, -this.dist * k).addScaledVector(this.camUp, 4.4 * k); C.up.copy(this.camUp); C.lookAt(look ? p.p : t1.copy(p.p).addScaledVector(this.camUp, 3.1).addScaledVector(this.camDir, 60)); }
     { // the chase camera has weight: it lags the roll, sinks under g and trembles in rough low air
       const k = 1 - Math.exp(-5 * dt), low = smooth(900, 60, p.p.y) * smooth(170, 380, p.speed), T = this.time, L = (this.lag ||= { r: 0, g: 0, y: 0 }); L.r += (p.rate.roll - L.r) * k; L.g += (clamp(p.g - 1, -3, 8) - L.g) * k; L.y += (p.rate.yaw + p.rate.pitch * p.right.y - L.y) * k; if (this.view !== 1) C.position.addScaledVector(this.camUp, -L.g * 0.13).addScaledVector(p.right, -L.y * 1.1); C.rotateZ(L.r * 0.028);
-      const b = low * 0.0016 + Math.max(0, p.g - 4) * 0.0005; C.rotateX((Math.sin(T * 9.1) + Math.sin(T * 14.7 + 1)) * b); C.rotateZ((Math.sin(T * 7.3 + 2) + Math.sin(T * 12.1)) * b); }
+      const b = (low * 0.0016 + Math.max(0, p.g - 4) * 0.0005) * this.prefs.shake; C.rotateX((Math.sin(T * 9.1) + Math.sin(T * 14.7 + 1)) * b); C.rotateZ((Math.sin(T * 7.3 + 2) + Math.sin(T * 12.1)) * b); }
     const g = Math.max(this.terrain.height(C.position.x, C.position.z), this.sub || this.wetCam > 0 ? -1e4 : 0) + 2.5; if (C.position.y < g) C.position.y = g;
-    const s = this.shake * this.shake * 0.02 + this.shake * 0.005, w = this.time * 38; C.rotateX(Math.sin(w * 1.1) * s); C.rotateY(Math.sin(w * 0.9 + 2) * s); C.rotateZ(Math.sin(w * 0.7 + 4) * s * 0.7);
+    const s = (this.shake * this.shake * 0.02 + this.shake * 0.005) * this.prefs.shake, w = this.time * 38; C.rotateX(Math.sin(w * 1.1) * s); C.rotateY(Math.sin(w * 0.9 + 2) * s); C.rotateZ(Math.sin(w * 0.7 + 4) * s * 0.7);
     const f = (this.view === 1 ? 70 : 60) + smooth(250, 520, p.speed) * 15 + p.ab * 3; C.fov = lerp(C.fov, f, 1 - Math.exp(-3 * dt)); C.updateProjectionMatrix(); this.post.boost.value = lerp(this.post.boost.value, p.ab * smooth(280, 480, p.speed), dt * 3);
   }
 }

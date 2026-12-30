@@ -92,7 +92,7 @@ export class HUD {
 
   radarR(W, H, k) { return this.touch ? Math.min(72 * k, Math.min(W, H) * 0.115) : 72 * k; }
   radar(G, p, W, H, k) {
-    const g = this.g, T = this.touch, R = this.radarR(W, H, k), cx = R + (T ? this.inset[3] + 14 : 28 * k), cy = T ? this.inset[0] + 94 * k + R : H - R - 28 * k, range = 7000, hd = Math.atan2(p.fwd.x, -p.fwd.z); g.fillStyle = 'rgba(12,16,20,.38)'; g.beginPath(); g.arc(cx, cy, R, 0, 7); g.fill(); g.strokeStyle = DIM; g.lineWidth = 1; g.stroke(); g.beginPath(); g.arc(cx, cy, R / 2, 0, 7); g.stroke();
+    const g = this.g, T = this.touch, R = this.radarR(W, H, k), cx = T && this.lefty && W > H ? W - this.inset[1] - 14 - R : R + (T ? this.inset[3] + 14 : 28 * k), /* left-handed: the buttons need that corner */ cy = T ? this.inset[0] + 94 * k + R : H - R - 28 * k, range = 7000, hd = Math.atan2(p.fwd.x, -p.fwd.z); g.fillStyle = 'rgba(12,16,20,.38)'; g.beginPath(); g.arc(cx, cy, R, 0, 7); g.fill(); g.strokeStyle = DIM; g.lineWidth = 1; g.stroke(); g.beginPath(); g.arc(cx, cy, R / 2, 0, 7); g.stroke();
     const dot = (q, c, s) => { const dx = q.x - p.p.x, dz = q.z - p.p.z, X = (dx * Math.cos(hd) + dz * Math.sin(hd)) / range, Y0 = (-dx * Math.sin(hd) + dz * Math.cos(hd)) / range, l = Math.hypot(X, Y0), m = l > 0.94 ? 0.94 / l : 1; g.fillStyle = c; g.beginPath(); g.arc(cx + X * m * R, cy + Y0 * m * R, s, 0, 7); g.fill(); };
     dot({ x: 60, z: 80 }, 'rgba(243,238,226,.35)', 6 * k); for (const c of G.crafts) if (c !== p && !c.dead) dot(c.p, c.team ? FOE : PAL, c.type === 'bomber' ? 5 * k : 3.2 * k); for (const m of G.missiles) dot(m.p, INK, 1.6 * k); if (G.gate) dot(G.gate.p, HOT, 4 * k); this.line(INK, 1.8, cx - 5 * k, cy + 5 * k, cx, cy - 7 * k, cx + 5 * k, cy + 5 * k);
   }
